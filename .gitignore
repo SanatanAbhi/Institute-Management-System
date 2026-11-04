@@ -1,6 +1,34 @@
+# Python
 venv/
+.venv/
 __pycache__/
-*.pyc
+*.py[cod]
 *.sqlite3
+
+# Environment files
 .env
-backend/config/settings.py.backup
+.env.*
+!.env.example
+
+# Django
+staticfiles/
+media/
+*.log
+
+# Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# Build and test
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+
+# Backup files
+*.backup
+*.bak

@@ -5,7 +5,7 @@ from django.db import transaction
 
 from rest_framework import serializers
 
-from .models import Center
+from .models import Center, CenterWallet
 
 User = get_user_model()
 
@@ -185,6 +185,12 @@ class CenterCreateSerializer(serializers.ModelSerializer):
         center = Center.objects.create(
             user=user,
             **validated_data,
+        )
+
+        # Create a wallet for the new center.
+        CenterWallet.objects.create(
+            center=center,
+            balance="0.00",
         )
 
         return center

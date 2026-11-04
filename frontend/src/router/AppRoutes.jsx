@@ -25,7 +25,9 @@ import SuperAdminCourses from "../pages/SuperAdminCourses";
 import SuperAdminBatches from "../pages/SuperAdminBatches";
 import CenterCourses from "../pages/CenterCourses";
 import CenterBatches from "../pages/CenterBatches";
-
+import CenterWallet from "../pages/CenterWallet";
+import SuperAdminPaymentConfigurations from "../pages/SuperAdminPaymentConfigurations";
+import SuperAdminWalletRecharges from "../pages/SuperAdminWalletRecharges";
 
 export default function AppRoutes() {
     return (
@@ -105,6 +107,17 @@ export default function AppRoutes() {
                     <ProtectedRoute>
                         <CenterModuleLayout>
                             <CenterFees />
+                        </CenterModuleLayout>
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/center-wallet"
+                element={
+                    <ProtectedRoute>
+                        <CenterModuleLayout>
+                            <CenterWallet />
                         </CenterModuleLayout>
                     </ProtectedRoute>
                 }
@@ -214,6 +227,23 @@ export default function AppRoutes() {
                 element={
                     <ProtectedRoute>
                         <SuperAdminBatches />
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/super-admin-payment-configurations"
+                element={
+                    <ProtectedRoute>
+                        <SuperAdminPaymentConfigurations />
+                    </ProtectedRoute>
+                }
+            />
+            <Route
+                path="/super-admin-wallet-recharges"
+                element={
+                    <ProtectedRoute>
+                        <SuperAdminWalletRecharges />
                     </ProtectedRoute>
                 }
             />

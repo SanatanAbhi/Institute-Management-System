@@ -72,6 +72,7 @@ export default function SuperAdminUsers() {
     const [editingUser, setEditingUser] = useState(null);
     const [form, setForm] = useState(emptyForm);
     const [saving, setSaving] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
 
     const loadUsers = useCallback(async (query = "") => {
         try {
@@ -105,6 +106,7 @@ export default function SuperAdminUsers() {
     function openCreateForm() {
         setEditingUser(null);
         setForm({ ...emptyForm });
+        setShowPassword(false);
         setMessage("");
         setErrorMessage("");
         setFormOpen(true);
@@ -559,27 +561,58 @@ export default function SuperAdminUsers() {
                                         />
                                     </div>
 
+                                    
                                     <div className="col-12">
                                         <label className="form-label fw-semibold">
                                             {editingUser
                                                 ? "New Password (optional)"
                                                 : "Password *"}
                                         </label>
-                                        <input
-                                            type="password"
-                                            className="form-control"
-                                            name="password"
-                                            value={form.password}
-                                            onChange={updateField}
-                                            required={!editingUser}
-                                            autoComplete="new-password"
-                                        />
+
+                                        <div className="input-group">
+                                            <input
+                                                type={showPassword ? "text" : "password"}
+                                                className="form-control"
+                                                name="password"
+                                                value={form.password}
+                                                onChange={updateField}
+                                                required={!editingUser}
+                                                autoComplete="new-password"
+                                                placeholder={
+                                                    editingUser
+                                                        ? "Enter a new password"
+                                                        : "Enter password"
+                                                }
+                                            />
+
+                                            <button
+                                                type="button"
+                                                className="btn btn-outline-secondary"
+                                                onClick={() =>
+                                                    setShowPassword((previous) => !previous)
+                                                }
+                                                aria-label={
+                                                    showPassword ? "Hide password" : "Show password"
+                                                }
+                                                title={showPassword ? "Hide password" : "Show password"}
+                                            >
+                                                <i
+                                                    className={
+                                                        showPassword
+                                                            ? "bi bi-eye-slash"
+                                                            : "bi bi-eye"
+                                                    }
+                                                ></i>
+                                            </button>
+                                        </div>
+
                                         <small className="text-muted">
                                             {editingUser
                                                 ? "Leave blank to keep the current password."
                                                 : "Use a strong password that meets the server's password rules."}
                                         </small>
                                     </div>
+
 
                                     <div className="col-12">
                                         <div className="form-check form-switch">

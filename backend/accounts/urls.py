@@ -17,10 +17,16 @@ router.register(
 
 
 urlpatterns = [
+    # Super Admin Dashboard
     path(
         "dashboard/",
         SuperAdminDashboardView.as_view(),
         name="superadmin-dashboard",
     ),
-    path("", include(router.urls)),
+
+    # Super Admin User Management
+    path(
+        "",
+        include(router.urls),
+    ),
 ]

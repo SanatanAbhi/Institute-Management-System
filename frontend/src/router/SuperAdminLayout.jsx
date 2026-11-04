@@ -1,3 +1,4 @@
+
 import { useNavigate } from "react-router-dom";
 
 export default function SuperAdminLayout({ active, children }) {
@@ -53,6 +54,18 @@ export default function SuperAdminLayout({ active, children }) {
             path: "/center-fees",
         },
         {
+            id: "wallet",
+            label: "Payment Configurations",
+            icon: "bi-wallet2",
+            path: "/super-admin-payment-configurations",
+        },
+        {
+            id: "wallet-recharges",
+            label: "Wallet Recharge Requests",
+            icon: "bi-cash-stack",
+            path: "/super-admin-wallet-recharges",
+        },
+        {
             id: "attendance",
             label: "Attendance",
             icon: "bi-calendar-check",
@@ -81,15 +94,11 @@ export default function SuperAdminLayout({ active, children }) {
     function handleLogout() {
         localStorage.removeItem("accessToken");
         localStorage.removeItem("refreshToken");
-
         navigate("/super-admin-login", { replace: true });
     }
 
     return (
-        <div
-            className="min-vh-100"
-            style={{ backgroundColor: "#F5F7FB" }}
-        >
+        <div className="min-vh-100" style={{ backgroundColor: "#F5F7FB" }}>
             {/* Desktop sidebar */}
             <aside
                 className="d-none d-lg-flex flex-column position-fixed top-0 start-0 h-100"
@@ -119,7 +128,7 @@ export default function SuperAdminLayout({ active, children }) {
                         </div>
 
                         <div>
-                            <h5 className="fw-bold mb-0">IMS</h5>
+                            <h5 className="fw-bold mb-0">ASM</h5>
                             <small style={{ color: "#9CA3AF" }}>
                                 Administration
                             </small>
@@ -156,9 +165,7 @@ export default function SuperAdminLayout({ active, children }) {
                                     padding: "12px 14px",
                                 }}
                             >
-                                <i
-                                    className={`bi ${item.icon} me-3`}
-                                ></i>
+                                <i className={`bi ${item.icon} me-3`}></i>
                                 {item.label}
                             </button>
                         ))}
@@ -173,9 +180,7 @@ export default function SuperAdminLayout({ active, children }) {
                         <div className="d-flex align-items-center gap-2">
                             <i className="bi bi-shield-lock fs-4 text-success"></i>
                             <div>
-                                <div className="fw-semibold">
-                                    Super Admin
-                                </div>
+                                <div className="fw-semibold">Super Admin</div>
                                 <small style={{ color: "#9CA3AF" }}>
                                     System administrator
                                 </small>
@@ -196,18 +201,12 @@ export default function SuperAdminLayout({ active, children }) {
 
             {/* Main area */}
             <main
-                style={{
-                    marginLeft: "0",
-                    minHeight: "100vh",
-                }}
+                style={{ marginLeft: "0", minHeight: "100vh" }}
                 className="p-3 p-lg-4"
             >
-                <div
-                    style={{ marginLeft: "0" }}
-                    className="d-lg-none mb-3 d-flex align-items-center justify-content-between bg-white p-3 rounded-3 shadow-sm"
-                >
+                <div className="d-lg-none mb-3 d-flex align-items-center justify-content-between bg-white p-3 rounded-3 shadow-sm">
                     <div>
-                        <div className="fw-bold">IMS Admin</div>
+                        <div className="fw-bold">ASM Admin</div>
                         <small className="text-muted">
                             Super Admin Portal
                         </small>
@@ -226,24 +225,20 @@ export default function SuperAdminLayout({ active, children }) {
                     className="d-none d-lg-block"
                     style={{ marginLeft: "260px" }}
                 >
-                    <div
-                        className="d-flex align-items-center justify-content-between mb-4"
-                    >
+                    <div className="d-flex align-items-center justify-content-between mb-4">
                         <div>
                             <div
                                 className="text-muted"
                                 style={{ fontSize: "13px" }}
                             >
-                                Institute Management System
+                                Acharya Skill Mission
                             </div>
                             <div className="fw-bold fs-4">
                                 Super Admin Portal
                             </div>
                         </div>
 
-                        <div
-                            className="d-flex align-items-center gap-2 bg-white rounded-pill px-3 py-2 shadow-sm"
-                        >
+                        <div className="d-flex align-items-center gap-2 bg-white rounded-pill px-3 py-2 shadow-sm">
                             <i className="bi bi-shield-check text-success"></i>
                             <span className="small fw-semibold">
                                 Secure Administration
@@ -262,14 +257,14 @@ export default function SuperAdminLayout({ active, children }) {
                     style={{ zIndex: 1000 }}
                 >
                     <div
-                    className="d-flex py-2"
-                    style={{
-                        overflowX: "auto",
-                        overflowY: "hidden",
-                        whiteSpace: "nowrap",
-                        WebkitOverflowScrolling: "touch",
-                    }}
-                >
+                        className="d-flex py-2"
+                        style={{
+                            overflowX: "auto",
+                            overflowY: "hidden",
+                            whiteSpace: "nowrap",
+                            WebkitOverflowScrolling: "touch",
+                        }}
+                    >
                         {menuItems.map((item) => (
                             <button
                                 key={item.id}
@@ -287,13 +282,15 @@ export default function SuperAdminLayout({ active, children }) {
                                 <small
                                     style={{
                                         fontSize: "11px",
-                                        maxWidth: "65px",
+                                        maxWidth: "75px",
                                         overflow: "hidden",
                                         textOverflow: "ellipsis",
                                         whiteSpace: "nowrap",
                                     }}
                                 >
-                                    {item.label === "Overview" ? "Home" : item.label}
+                                    {item.label === "Overview"
+                                        ? "Home"
+                                        : item.label}
                                 </small>
                             </button>
                         ))}
