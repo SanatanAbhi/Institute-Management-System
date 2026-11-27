@@ -12,6 +12,12 @@ export default function SuperAdminLayout({ active, children }) {
             path: "/super-admin-dashboard",
         },
         {
+            id: "applications",
+            label: "Center Applications",
+            icon: "bi-file-earmark-check",
+            path: "/super-admin-applications",
+        },
+        {
             id: "users",
             label: "User Management",
             icon: "bi-people",
@@ -66,6 +72,12 @@ export default function SuperAdminLayout({ active, children }) {
             path: "/super-admin-wallet-recharges",
         },
         {
+            id: "financial-settings",
+            label: "Financial Settings",
+            icon: "bi-gear",
+            path: "/super-admin-financial-settings",
+        },
+        {
             id: "attendance",
             label: "Attendance",
             icon: "bi-calendar-check",
@@ -88,6 +100,12 @@ export default function SuperAdminLayout({ active, children }) {
             label: "Certificates",
             icon: "bi-award",
             path: "/center-certificates",
+        },
+        {
+            id: "admin-certificates",
+            label: "Certificate Management",
+            icon: "bi-patch-check",
+            path: "/super-admin-certificates",
         },
     ];
 

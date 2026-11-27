@@ -25,7 +25,7 @@ class CenterResultListCreateAPIView(generics.ListCreateAPIView):
 
         center = getattr(
             user,
-            "center",
+            "center_profile",
             None,
         )
 

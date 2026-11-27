@@ -1,8 +1,13 @@
 from rest_framework import serializers
 from .models import Batch
+from centers.models import Center
 
 
 class BatchSerializer(serializers.ModelSerializer):
+    center = serializers.PrimaryKeyRelatedField(
+        queryset=Center.objects.all(),
+        required=False,
+    )
     center_name = serializers.CharField(source="center.center_name", read_only=True)
     course_name = serializers.CharField(source="course.course_name", read_only=True)
 

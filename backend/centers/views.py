@@ -25,6 +25,7 @@ from .models import (
     CenterWallet,
     WalletTransaction,
     WalletRechargeRequest,
+    ASMFinancialConfiguration,
 )
 
 from .serializers import (
@@ -38,6 +39,7 @@ from .wallet_serializers import (
     WalletRechargeRequestSerializer,
     CreateWalletRechargeRequestSerializer,
     SubmitWalletPaymentSerializer,
+    ASMFinancialConfigurationSerializer,
 )
 
 from .permissions import (
@@ -701,6 +703,58 @@ class AdminActivatePaymentConfigurationAPIView(APIView):
                 "configuration": ASMPaymentConfigurationSerializer(
                     selected
                 ).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+# ============================================================
+# SUPER ADMIN - ASM FINANCIAL CONFIGURATION
+# ============================================================
+
+class AdminFinancialConfigurationAPIView(APIView):
+
+    permission_classes = [
+        IsAuthenticated,
+        IsSuperAdmin,
+    ]
+
+    def get_configuration(self):
+        configuration, created = (
+            ASMFinancialConfiguration.objects.get_or_create(
+                pk=1
+            )
+        )
+        return configuration
+
+    def get(self, request):
+        configuration = self.get_configuration()
+
+        serializer = ASMFinancialConfigurationSerializer(
+            configuration
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request):
+        configuration = self.get_configuration()
+
+        serializer = ASMFinancialConfigurationSerializer(
+            configuration,
+            data=request.data,
+            partial=True,
+        )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(
+            {
+                "message": "ASM financial configuration updated successfully.",
+                "configuration": serializer.data,
             },
             status=status.HTTP_200_OK,
         )

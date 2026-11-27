@@ -226,7 +226,7 @@ export default function SuperAdminUsers() {
                         User Management
                     </h3>
                     <p className="text-muted mb-0">
-                        Manage the login accounts and roles used across the IMS.
+                        Manage the login accounts and roles used across ASM.
                     </p>
                 </div>
 

@@ -29,6 +29,40 @@ class Center(models.Model):
         ("GYA", "Gaya"),
         ("MUZ", "Muzaffarpur"),
         ("BGP", "Bhagalpur"),
+        ("ARI", "Araria"),
+        ("ARW", "Arwal"),
+        ("AUR", "Aurangabad"),
+        ("BAN", "Banka"),
+        ("BEG", "Begusarai"),
+        ("BHO", "Bhojpur"),
+        ("BUX", "Buxar"),
+        ("DAR", "Darbhanga"),
+        ("ECH", "East Champaran"),
+        ("GOP", "Gopalganj"),
+        ("JAM", "Jamui"),
+        ("JEH", "Jehanabad"),
+        ("KAI", "Kaimur"),
+        ("KAT", "Katihar"),
+        ("KHG", "Khagaria"),
+        ("KIS", "Kishanganj"),
+        ("LAK", "Lakhisarai"),
+        ("MAD", "Madhubani"),
+        ("MDP", "Madhepura"),
+        ("MUN", "Munger"),
+        ("NAL", "Nalanda"),
+        ("NAW", "Nawada"),
+        ("PUR", "Purnia"),
+        ("ROH", "Rohtas"),
+        ("SAH", "Saharsa"),
+        ("SAM", "Samastipur"),
+        ("SAR", "Saran"),
+        ("SHE", "Sheikhpura"),
+        ("SHI", "Sheohar"),
+        ("SIT", "Sitamarhi"),
+        ("SIW", "Siwan"),
+        ("SUP", "Supaul"),
+        ("VAI", "Vaishali"),
+        ("WCH", "West Champaran"),
     ]
 
     # -------------------- Login Information --------------------
@@ -87,6 +121,24 @@ class Center(models.Model):
         blank=True,
         null=True,
     )
+
+    # Director details captured during the public Center Joining process.
+    director_signature = models.ImageField(upload_to="center_signatures/", blank=True, null=True)
+    director_father_name = models.CharField(max_length=120, blank=True, default="")
+    director_date_of_birth = models.DateField(blank=True, null=True)
+    whatsapp = models.CharField(max_length=15, blank=True, default="")
+    residential_state = models.CharField(max_length=100, blank=True, default="Bihar")
+    residential_district = models.CharField(max_length=10, blank=True, default="")
+    residential_village = models.CharField(max_length=150, blank=True, default="")
+    residential_block = models.CharField(max_length=120, blank=True, default="")
+    residential_post_office = models.CharField(max_length=120, blank=True, default="")
+    residential_police_station = models.CharField(max_length=120, blank=True, default="")
+    residential_pincode = models.CharField(max_length=10, blank=True, default="")
+    second_contact = models.CharField(max_length=15, blank=True, default="")
+    computer_count = models.PositiveSmallIntegerField(default=0)
+    internet_available = models.BooleanField(default=False)
+    classroom_count = models.PositiveSmallIntegerField(default=0)
+    other_facilities = models.TextField(blank=True, default="")
 
     # -------------------- Status --------------------
 
@@ -476,4 +528,131 @@ class ASMPaymentConfiguration(models.Model):
         return (
             f"{self.bank_name or 'UPI Payment'} "
             f"- {'Active' if self.is_active else 'Inactive'}"
+        )
+
+
+# ============================================================
+# ASM FINANCIAL CONFIGURATION
+# ============================================================
+
+class ASMFinancialConfiguration(models.Model):
+    """
+    Stores ASM-wide financial rules.
+    Only Super Admin can update these settings.
+    """
+
+    minimum_recharge_amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("200.00"),
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+
+    minimum_admission_balance = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("500.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+
+    certificate_fee_6_months = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("200.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+
+    certificate_fee_1_year = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("300.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "ASM Financial Configuration"
+        verbose_name_plural = "ASM Financial Configuration"
+
+    def __str__(self):
+        return "ASM Financial Configuration"
+
+
+
+# ============================================================
+# CENTER COURSE PURCHASE MODEL
+# ============================================================
+
+class CenterCoursePurchase(models.Model):
+
+    class Status(models.TextChoices):
+        PURCHASED = "PURCHASED", "Purchased"
+        REFUNDED = "REFUNDED", "Refunded"
+
+    center = models.ForeignKey(
+        Center,
+        on_delete=models.PROTECT,
+        related_name="course_purchases",
+    )
+
+    course = models.ForeignKey(
+        "courses.Course",
+        on_delete=models.PROTECT,
+        related_name="center_purchases",
+    )
+
+    purchased_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[
+            MinValueValidator(Decimal("0.00")),
+        ],
+    )
+
+    wallet_transaction = models.OneToOneField(
+        WalletTransaction,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="course_purchase",
+    )
+
+    batch = models.OneToOneField(
+        "batches.Batch",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="course_purchase",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PURCHASED,
+    )
+
+    purchased_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Center Course Purchase"
+        verbose_name_plural = "Center Course Purchases"
+        ordering = ["-purchased_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["center", "course"],
+                name="unique_center_course_purchase",
+            ),
+            models.CheckConstraint(
+                condition=Q(purchased_price__gte=0),
+                name="center_course_purchase_price_nonnegative",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.center.center_code} - "
+            f"{self.course.course_name} - "
+            f"₹{self.purchased_price}"
         )

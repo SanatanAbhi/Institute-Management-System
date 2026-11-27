@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from rest_framework import serializers
+from .models import ASMFinancialConfiguration
 
 from .models import (
     CenterWallet,
@@ -26,6 +27,25 @@ class CenterWalletSerializer(serializers.ModelSerializer):
         source="center.center_name",
         read_only=True,
     )
+    center_place = serializers.CharField(source="center.city", read_only=True)
+    director_signature = serializers.SerializerMethodField()
+    certificate_fee_6_months = serializers.SerializerMethodField()
+    certificate_fee_1_year = serializers.SerializerMethodField()
+
+    def get_certificate_fee_6_months(self, obj):
+        config = ASMFinancialConfiguration.objects.filter(pk=1).first()
+        return str(config.certificate_fee_6_months if config else "200.00")
+
+    def get_certificate_fee_1_year(self, obj):
+        config = ASMFinancialConfiguration.objects.filter(pk=1).first()
+        return str(config.certificate_fee_1_year if config else "300.00")
+
+    def get_director_signature(self, obj):
+        request = self.context.get("request")
+        if not obj.center.director_signature:
+            return None
+        url = obj.center.director_signature.url
+        return request.build_absolute_uri(url) if request else url
 
     class Meta:
         model = CenterWallet
@@ -34,6 +54,10 @@ class CenterWalletSerializer(serializers.ModelSerializer):
             "center",
             "center_code",
             "center_name",
+            "center_place",
+            "director_signature",
+            "certificate_fee_6_months",
+            "certificate_fee_1_year",
             "balance",
             "created_at",
             "updated_at",
@@ -120,16 +144,19 @@ class CreateWalletRechargeRequestSerializer(serializers.ModelSerializer):
             "amount",
         ]
 
+
     def validate_amount(self, value):
-        minimum_amount = Decimal(
-            str(
-                getattr(
-                    settings,
-                    "CENTER_WALLET_MIN_RECHARGE",
-                    200,
-                )
-            )
+        minimum_amount = (
+            ASMFinancialConfiguration.objects
+            .filter(pk=1)
+            .values_list("minimum_recharge_amount", flat=True)
+            .first()
         )
+
+        # Default amount if financial configuration
+        # has not been created yet.
+        if minimum_amount is None:
+            minimum_amount = Decimal("200.00")
 
         if value < minimum_amount:
             raise serializers.ValidationError(
@@ -137,6 +164,7 @@ class CreateWalletRechargeRequestSerializer(serializers.ModelSerializer):
             )
 
         return value
+
 
 
 # ============================================================
@@ -252,3 +280,52 @@ class ASMPaymentConfigurationSerializer(serializers.ModelSerializer):
             )
 
         return attrs
+
+
+
+class ASMFinancialConfigurationSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = ASMFinancialConfiguration
+        fields = [
+            "id",
+            "minimum_recharge_amount",
+            "minimum_admission_balance",
+            "certificate_fee_6_months",
+            "certificate_fee_1_year",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_minimum_recharge_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError(
+                "Minimum recharge amount must be greater than zero."
+            )
+        return value
+
+    def validate_minimum_admission_balance(self, value):
+        if value < 0:
+            raise serializers.ValidationError(
+                "Minimum admission balance cannot be negative."
+            )
+        return value
+
+    def validate_certificate_fee_6_months(self, value):
+        if value < 0:
+            raise serializers.ValidationError(
+                "Certificate fee cannot be negative."
+            )
+        return value
+
+    def validate_certificate_fee_1_year(self, value):
+        if value < 0:
+            raise serializers.ValidationError(
+                "Certificate fee cannot be negative."
+            )
+        return value

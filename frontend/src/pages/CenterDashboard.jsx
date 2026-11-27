@@ -115,34 +115,11 @@ const ACTIVITIES = [
 ];
 
 const QUICK_ACTIONS = [
-    {
-        title: "Add Student",
-        icon: "bi-person-plus",
-        color: "#2563EB",
-        background: "#DBEAFE",
-        section: "students",
-    },
-    {
-        title: "View Courses",
-        icon: "bi-book",
-        color: "#16A34A",
-        background: "#DCFCE7",
-        section: "courses",
-    },
-    {
-        title: "View Batches",
-        icon: "bi-collection",
-        color: "#9333EA",
-        background: "#F3E8FF",
-        section: "batches",
-    },
-    {
-        title: "Collect Fee",
-        icon: "bi-currency-rupee",
-        color: "#EA580C",
-        background: "#FFEDD5",
-        section: "fees",
-    },
+    { title: "New Admission", icon: "bi-person-plus", color: "#2563EB", background: "#DBEAFE", path: "/center-new-admission" },
+    { title: "Confirmed Students", icon: "bi-people", color: "#16A34A", background: "#DCFCE7", path: "/center-students?confirmed=true" },
+    { title: "Certificate Requests", icon: "bi-file-earmark-check", color: "#9333EA", background: "#F3E8FF", path: "/center-certificates" },
+    { title: "Passed Students", icon: "bi-award", color: "#EA580C", background: "#FFEDD5", path: "/center-passed-students" },
+    { title: "Download Certificate", icon: "bi-download", color: "#0D9488", background: "#CCFBF1", path: "/download-certificate" },
 ];
 
 const WALLET_ERROR_MESSAGE =
@@ -328,7 +305,7 @@ export default function CenterDashboard() {
 
                         <div>
                             <h5 className="fw-bold mb-0" style={{ color: COLORS.text }}>
-                                IMS
+                                ASM
                             </h5>
                             <small className="text-muted">Center Portal</small>
                         </div>
@@ -449,7 +426,7 @@ export default function CenterDashboard() {
                                         )}
 
                                         <small>
-                                            Used for eligible purchases in IMS
+                                            Certificate fee is deducted during student admission.
                                         </small>
                                     </div>
 
@@ -506,8 +483,7 @@ export default function CenterDashboard() {
                                 </h5>
 
                                 <p className="text-muted mb-3">
-                                    Add funds to your Center wallet for eligible
-                                    IMS purchases.
+                                    Add funds to your Center wallet for student admissions.
                                 </p>
 
                                 <button
@@ -761,11 +737,7 @@ export default function CenterDashboard() {
                                             <button
                                                 type="button"
                                                 className="btn w-100 text-start p-3"
-                                                onClick={() =>
-                                                    handleNavigation(
-                                                        action.section
-                                                    )
-                                                }
+                                                onClick={() => navigate(action.path)}
                                                 style={{
                                                     backgroundColor:
                                                         COLORS.white,
@@ -810,7 +782,7 @@ export default function CenterDashboard() {
 
                 <footer className="text-center py-4 mt-4">
                     <small className="text-muted">
-                        © 2026 Institute Management System · Center Portal
+                        © 2026 Acharya Skill Mission · Center Portal
                     </small>
                 </footer>
             </main>

@@ -4,6 +4,11 @@ from rest_framework.generics import (
     RetrieveUpdateDestroyAPIView,
 )
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import (
+    NotFound,
+    PermissionDenied,
+    ValidationError,
+)
 
 from accounts.permissions import IsSuperAdmin
 from centers.models import Center
@@ -22,11 +27,11 @@ class BatchListAPIView(ListCreateAPIView):
         )
 
         user = self.request.user
-        role = getattr(user, "role", None) if user.is_authenticated else None
+        role = getattr(user, "role", None)
 
         if role == "CENTER":
             try:
-                center = user.center
+                center = Center.objects.get(user=user)
             except Center.DoesNotExist:
                 return queryset.none()
 
@@ -40,8 +45,6 @@ class BatchListAPIView(ListCreateAPIView):
                 status__in=["UPCOMING", "ACTIVE"],
             )
 
-        # Query parameters may narrow results but cannot bypass
-        # the Center user's own-center restriction.
         center_id = self.request.query_params.get("center")
         course_id = self.request.query_params.get("course")
 
@@ -54,13 +57,50 @@ class BatchListAPIView(ListCreateAPIView):
         return queryset
 
     def get_permissions(self):
-        if self.request.method == "GET":
-            return [IsAuthenticated()]
+        return [IsAuthenticated()]
 
-        return [IsAuthenticated(), IsSuperAdmin()]
+    def perform_create(self, serializer):
+        user = self.request.user
+        role = getattr(user, "role", None)
+
+        # Super Admin can create batches for any selected center.
+        if role == "SUPER_ADMIN":
+            if not serializer.validated_data.get("center"):
+                raise ValidationError({
+                    "center": "Center is required."
+                })
+
+            serializer.save()
+            return
+
+        # Center can create batches only for itself.
+        if role != "CENTER":
+            raise PermissionDenied(
+                "You are not allowed to create batches."
+            )
+
+        try:
+            center = Center.objects.get(user=user)
+        except Center.DoesNotExist:
+            raise NotFound("Center profile not found.")
+
+        course = serializer.validated_data.get("course")
+
+        if not course:
+            raise ValidationError({
+                "course": "Course is required."
+            })
+
+        serializer.save(center=center)
 
 
 class BatchDetailAPIView(RetrieveUpdateDestroyAPIView):
     serializer_class = BatchSerializer
-    queryset = Batch.objects.select_related("center", "course").all()
-    permission_classes = [IsAuthenticated, IsSuperAdmin]
+    queryset = Batch.objects.select_related(
+        "center",
+        "course",
+    ).all()
+    permission_classes = [
+        IsAuthenticated,
+        IsSuperAdmin,
+    ]

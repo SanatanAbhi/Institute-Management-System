@@ -482,7 +482,7 @@ export default function CenterWallet() {
                                                 Center Wallet
                                             </span>
                                             <p className="small mt-3 mb-0 opacity-75">
-                                                Used for eligible purchases in ASM
+                                                Certificate fee is deducted during student admission.
                                             </p>
                                         </div>
 

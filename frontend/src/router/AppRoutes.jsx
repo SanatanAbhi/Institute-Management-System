@@ -28,6 +28,12 @@ import CenterBatches from "../pages/CenterBatches";
 import CenterWallet from "../pages/CenterWallet";
 import SuperAdminPaymentConfigurations from "../pages/SuperAdminPaymentConfigurations";
 import SuperAdminWalletRecharges from "../pages/SuperAdminWalletRecharges";
+import SuperAdminFinancialSettings from "../pages/SuperAdminFinancialSettings";
+import SuperAdminCertificates from "../pages/SuperAdminCertificates";
+import SuperAdminApplications from "../pages/SuperAdminApplications";
+import CenterNewAdmission from "../pages/CenterNewAdmission";
+import CenterPassedStudents from "../pages/CenterPassedStudents";
+import DownloadCertificate from "../pages/DownloadCertificate";
 
 export default function AppRoutes() {
     return (
@@ -49,6 +55,8 @@ export default function AppRoutes() {
             />
 
             <Route path="/apply-now" element={<ApplyNow />} />
+
+            <Route path="/download-certificate" element={<DownloadCertificate />} />
 
             <Route
                 path="/super-admin-login"
@@ -86,6 +94,24 @@ export default function AppRoutes() {
                         <CenterModuleLayout>
                             <CenterStudents />
                         </CenterModuleLayout>
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/center-passed-students"
+                element={
+                    <ProtectedRoute>
+                        <CenterPassedStudents />
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/center-new-admission"
+                element={
+                    <ProtectedRoute>
+                        <CenterNewAdmission />
                     </ProtectedRoute>
                 }
             />
@@ -205,6 +231,15 @@ export default function AppRoutes() {
             />
 
             <Route
+                path="/super-admin-applications"
+                element={
+                    <ProtectedRoute>
+                        <SuperAdminApplications />
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
                 path="/super-admin-users"
                 element={
                     <ProtectedRoute>
@@ -246,6 +281,22 @@ export default function AppRoutes() {
                         <SuperAdminWalletRecharges />
                     </ProtectedRoute>
                 }
+            />
+            <Route
+                path="/super-admin-financial-settings"
+                element={
+                    <ProtectedRoute>
+                        <SuperAdminFinancialSettings />
+                    </ProtectedRoute>
+                }
+            />
+            <Route
+                path="/super-admin-certificates"
+                element={
+                    <ProtectedRoute>
+                        <SuperAdminCertificates />
+                    </ProtectedRoute>
+            }
             />
 
         </Routes>

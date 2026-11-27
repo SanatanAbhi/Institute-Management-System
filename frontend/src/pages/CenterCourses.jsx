@@ -54,7 +54,6 @@ export default function CenterCourses() {
                                     <th>Course Code</th>
                                     <th>Course Name</th>
                                     <th>Duration</th>
-                                    <th>Fee</th>
                                     <th>Status</th>
                                 </tr>
                             </thead>
@@ -64,9 +63,6 @@ export default function CenterCourses() {
                                         <td>{course.course_code}</td>
                                         <td>{course.course_name}</td>
                                         <td>{course.duration}</td>
-                                        <td>
-                                            ₹{Number(course.fee || 0).toLocaleString("en-IN")}
-                                        </td>
                                         <td>{course.status}</td>
                                     </tr>
                                 ))}

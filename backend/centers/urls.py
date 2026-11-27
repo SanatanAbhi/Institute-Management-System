@@ -16,6 +16,7 @@ from .views import (
     AdminPaymentConfigurationListCreateAPIView,
     AdminPaymentConfigurationDetailAPIView,
     AdminActivatePaymentConfigurationAPIView,
+    AdminFinancialConfigurationAPIView,
 )
 
 router = DefaultRouter()
@@ -98,5 +99,10 @@ urlpatterns = [
         "admin/payment-config/<int:pk>/activate/",
         AdminActivatePaymentConfigurationAPIView.as_view(),
         name="admin-payment-config-activate",
+    ),
+    path(
+        "admin/financial-configuration/",
+        AdminFinancialConfigurationAPIView.as_view(),
+        name="admin-financial-configuration",
     ),
 ]

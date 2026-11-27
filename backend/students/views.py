@@ -238,18 +238,21 @@ class CenterStudentListAPIView(ListAPIView):
 
     def get_queryset(self):
 
-        center = self.request.user.center
+        center = self.request.user.center_profile
 
-        return Student.objects.filter(
+        queryset = Student.objects.filter(
             center=center
         ).select_related(
             "user",
             "course",
             "batch",
             "center",
-        ).order_by(
-            "-created_at"
-        )
+        ).prefetch_related("admissions", "exam_results").order_by("-created_at")
+
+        if self.request.query_params.get("confirmed") == "true":
+            queryset = queryset.filter(admissions__status="CONFIRMED").distinct()
+
+        return queryset
 
 
 class CenterStudentCreateAPIView(CreateAPIView):
@@ -265,7 +268,7 @@ class CenterStudentDetailAPIView(RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
 
-        center = self.request.user.center
+        center = self.request.user.center_profile
 
         return Student.objects.filter(
             center=center

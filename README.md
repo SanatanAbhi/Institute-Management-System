@@ -1,14 +1,14 @@
-# Institute Management System (IMS)
+# Acharya Skill Mission (ASM)
 
-A Full Stack Institute Management System built using **Django**, **Django REST Framework**, **React.js**, **MySQL**, and **Bootstrap**.
+A full-stack Acharya Skill Mission (ASM) center and student management platform built using **Django**, **Django REST Framework**, **React.js**, **MySQL**, and **Bootstrap**.
 
-This project is being developed as a portfolio project to manage students, centers, courses, batches, and institute activities through separate user roles.
+ASM is the Bihar-focused affiliation and center-management platform for managing center applications, courses, wallet transactions, student admissions, examinations, results, and issued documents through separate user roles.
 
 ---
 
 ## Project Overview
 
-Institute Management System (IMS) is a full-stack web application designed to manage the daily activities of an educational institute. It provides separate login access for Super Admin, Centers, and Students and helps manage courses, batches, student records, and institute information through a centralized system.
+Acharya Skill Mission (ASM) is a full-stack web application designed to manage the daily activities of an educational institute. It provides separate login access for Super Admin, Centers, and Students and helps manage courses, batches, student records, and institute information through a centralized system.
 
 ---
 
@@ -209,3 +209,13 @@ Python Full Stack Developer (Fresher)
 ---
 
 ⭐ This project is part of my Python Full Stack Developer portfolio and is being developed to strengthen my backend, frontend, and REST API development skills.
+
+
+## ASM Launch Workflow
+
+See [ASM Workflow Implementation](docs/ASM-WORKFLOW-IMPLEMENTATION.md) for the Center Joining, wallet, admission, certificate verification, issuance, and download workflows.
+
+
+### Environment configuration
+
+Copy `backend/.env.example` to `backend/.env` and enter your MySQL credentials and a secure Django secret key before running migrations.

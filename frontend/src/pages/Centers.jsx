@@ -17,6 +17,7 @@ const initialForm = {
     pincode: "",
     password: "",
     owner_photo: null,
+    director_signature: null,
     logo: null,
 
     // Membership fields
@@ -166,6 +167,7 @@ async function handleEditCenter(centerId) {
             expiry_date: center.expiry_date || "",
             is_lifetime: Boolean(center.is_lifetime),
             owner_photo: null,
+            director_signature: null,
             logo: null,
         });
     } catch (err) {
@@ -429,6 +431,40 @@ async function handleUpdateCenter(event) {
                                         <option value="GYA">Gaya</option>
                                         <option value="MUZ">Muzaffarpur</option>
                                         <option value="BGP">Bhagalpur</option>
+                                        <option value="ARI">Araria</option>
+                                        <option value="ARW">Arwal</option>
+                                        <option value="AUR">Aurangabad</option>
+                                        <option value="BAN">Banka</option>
+                                        <option value="BEG">Begusarai</option>
+                                        <option value="BHO">Bhojpur</option>
+                                        <option value="BUX">Buxar</option>
+                                        <option value="DAR">Darbhanga</option>
+                                        <option value="ECH">East Champaran</option>
+                                        <option value="GOP">Gopalganj</option>
+                                        <option value="JAM">Jamui</option>
+                                        <option value="JEH">Jehanabad</option>
+                                        <option value="KAI">Kaimur</option>
+                                        <option value="KAT">Katihar</option>
+                                        <option value="KHG">Khagaria</option>
+                                        <option value="KIS">Kishanganj</option>
+                                        <option value="LAK">Lakhisarai</option>
+                                        <option value="MAD">Madhubani</option>
+                                        <option value="MDP">Madhepura</option>
+                                        <option value="MUN">Munger</option>
+                                        <option value="NAL">Nalanda</option>
+                                        <option value="NAW">Nawada</option>
+                                        <option value="PUR">Purnia</option>
+                                        <option value="ROH">Rohtas</option>
+                                        <option value="SAH">Saharsa</option>
+                                        <option value="SAM">Samastipur</option>
+                                        <option value="SAR">Saran</option>
+                                        <option value="SHE">Sheikhpura</option>
+                                        <option value="SHI">Sheohar</option>
+                                        <option value="SIT">Sitamarhi</option>
+                                        <option value="SIW">Siwan</option>
+                                        <option value="SUP">Supaul</option>
+                                        <option value="VAI">Vaishali</option>
+                                        <option value="WCH">West Champaran</option>
                                     </select>
                                 </div>
 
@@ -545,6 +581,11 @@ async function handleUpdateCenter(event) {
                                         accept="image/*"
                                         onChange={handleChange}
                                     />
+                                </div>
+
+                                <div className="col-md-6">
+                                    <label className="form-label">Director Signature (required for admissions)</label>
+                                    <input type="file" className="form-control" name="director_signature" accept="image/*" onChange={handleChange} />
                                 </div>
 
                                 <div className="col-md-6">
@@ -710,6 +751,40 @@ async function handleUpdateCenter(event) {
                                                         <option value="GYA">Gaya</option>
                                                         <option value="MUZ">Muzaffarpur</option>
                                                         <option value="BGP">Bhagalpur</option>
+                                                        <option value="ARI">Araria</option>
+                                        <option value="ARW">Arwal</option>
+                                                        <option value="AUR">Aurangabad</option>
+                                                        <option value="BAN">Banka</option>
+                                                        <option value="BEG">Begusarai</option>
+                                                        <option value="BHO">Bhojpur</option>
+                                                        <option value="BUX">Buxar</option>
+                                                        <option value="DAR">Darbhanga</option>
+                                                        <option value="ECH">East Champaran</option>
+                                                        <option value="GOP">Gopalganj</option>
+                                                        <option value="JAM">Jamui</option>
+                                                        <option value="JEH">Jehanabad</option>
+                                                        <option value="KAI">Kaimur</option>
+                                                        <option value="KAT">Katihar</option>
+                                                        <option value="KHG">Khagaria</option>
+                                                        <option value="KIS">Kishanganj</option>
+                                                        <option value="LAK">Lakhisarai</option>
+                                                        <option value="MAD">Madhubani</option>
+                                                        <option value="MDP">Madhepura</option>
+                                                        <option value="MUN">Munger</option>
+                                                        <option value="NAL">Nalanda</option>
+                                                        <option value="NAW">Nawada</option>
+                                                        <option value="PUR">Purnia</option>
+                                                        <option value="ROH">Rohtas</option>
+                                                        <option value="SAH">Saharsa</option>
+                                                        <option value="SAM">Samastipur</option>
+                                                        <option value="SAR">Saran</option>
+                                                        <option value="SHE">Sheikhpura</option>
+                                                        <option value="SHI">Sheohar</option>
+                                                        <option value="SIT">Sitamarhi</option>
+                                                        <option value="SIW">Siwan</option>
+                                                        <option value="SUP">Supaul</option>
+                                                        <option value="VAI">Vaishali</option>
+                                                        <option value="WCH">West Champaran</option>
                                                     </select>
                                                 </div>
 
@@ -788,6 +863,11 @@ async function handleUpdateCenter(event) {
                                                         accept="image/*"
                                                         onChange={handleEditChange}
                                                     />
+                                                </div>
+
+                                                <div className="col-md-6">
+                                                    <label className="form-label">Director Signature (required for admissions)</label>
+                                                    <input type="file" className="form-control" name="director_signature" accept="image/*" onChange={handleEditChange} />
                                                 </div>
 
                                                 <div className="col-md-6">

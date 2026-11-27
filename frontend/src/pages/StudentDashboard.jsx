@@ -564,7 +564,7 @@ export default function StudentDashboard() {
                                                 <div className="text-center mb-4">
 
                                                     <h2 className="text-primary fw-bold">
-                                                        INSTITUTE MANAGEMENT SYSTEM
+                                                        ACHARYA SKILL MISSION
                                                     </h2>
 
                                                     <p className="fw-bold text-primary">

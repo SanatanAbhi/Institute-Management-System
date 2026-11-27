@@ -21,6 +21,7 @@ class CenterSerializer(serializers.ModelSerializer):
             "center_name",
             "owner_name",
             "owner_photo",
+            "director_signature",
             "email",
             "phone",
             "address",
@@ -66,6 +67,10 @@ class CenterSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        state = attrs.get("state", self.instance.state if self.instance else "Bihar")
+        if str(state).strip().lower() != "bihar":
+            raise serializers.ValidationError({"state": "ASM is currently configured for Bihar only."})
+
         is_lifetime = attrs.get(
             "is_lifetime",
             self.instance.is_lifetime if self.instance else False,
@@ -122,6 +127,7 @@ class CenterCreateSerializer(serializers.ModelSerializer):
             "center_name",
             "owner_name",
             "owner_photo",
+            "director_signature",
             "email",
             "phone",
             "address",
@@ -157,6 +163,8 @@ class CenterCreateSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        if str(attrs.get("state", "Bihar")).strip().lower() != "bihar":
+            raise serializers.ValidationError({"state": "ASM is currently configured for Bihar only."})
         if not attrs.get("username"):
             import uuid
 

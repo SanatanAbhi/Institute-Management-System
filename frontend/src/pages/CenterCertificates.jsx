@@ -1,991 +1,591 @@
+
+/* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import api from "../services/api";
 
-const STATUSES = {
-    DRAFT: "Draft",
-    ISSUED: "Issued",
-    REVOKED: "Revoked",
-};
+const asList = (data) => Array.isArray(data) ? data : (data?.results || []);
 
-const EMPTY_FORM = {
-    result: "",
-    completion_date: "",
-    issue_date: "",
-    status: "DRAFT",
-    remarks: "",
-};
+const fullName = (s) =>
+    `${s?.first_name || ""} ${s?.last_name || ""}`.trim() || s?.username || "—";
 
-function formatDate(value) {
-    if (!value) return "-";
+const dateLabel = (value) =>
+    value ? new Date(`${value}T00:00:00`).toLocaleDateString("en-IN") : "—";
 
-    const date = new Date(`${value}T00:00:00`);
+const statusBadge = (status) => ({
+    PENDING: "bg-warning text-dark",
+    APPROVED: "bg-primary",
+    ISSUED: "bg-success",
+    REJECTED: "bg-danger",
+    DRAFT: "bg-secondary",
+    REVOKED: "bg-dark",
+}[status] || "bg-secondary");
 
-    if (Number.isNaN(date.getTime())) return value;
-
-    return date.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-    });
-}
-
-function formatDateTime(value) {
-    if (!value) return "-";
-
-    const date = new Date(value);
-
-    return Number.isNaN(date.getTime())
-        ? value
-        : date.toLocaleString("en-IN");
-}
-
-function statusClass(status) {
-    if (status === "ISSUED") return "bg-success";
-    if (status === "REVOKED") return "bg-danger";
-    return "bg-secondary";
-}
-
-function getErrorMessage(error, fallback) {
+function errorMessage(error) {
     const data = error?.response?.data;
 
-    if (!data) return fallback;
+    if (!data) return error?.message || "Unable to complete the request.";
     if (typeof data === "string") return data;
     if (data.detail) return data.detail;
 
     return Object.entries(data)
-        .map(([field, value]) => {
-            const message = Array.isArray(value)
-                ? value.join(", ")
-                : typeof value === "object"
-                    ? JSON.stringify(value)
-                    : value;
-
-            return `${field}: ${message}`;
-        })
-        .join(" | ") || fallback;
-}
-
-function getStudentName(student) {
-    if (!student) return "Unknown student";
-
-    const name = (
-        `${student.first_name || ""} ${student.last_name || ""}`
-    ).trim();
-
-    return name || student.name || student.username || `Student #${student.id}`;
+        .map(([key, value]) =>
+            `${key}: ${Array.isArray(value) ? value.join(", ") : String(value)}`
+        )
+        .join(" | ");
 }
 
 export default function CenterCertificates() {
     const navigate = useNavigate();
+    const location = useLocation();
 
+    const requestedStudentId = new URLSearchParams(location.search).get("studentId");
+
+    const [students, setStudents] = useState([]);
     const [certificates, setCertificates] = useState([]);
-    const [results, setResults] = useState([]);
-    const [exams, setExams] = useState([]);
-    const [batches, setBatches] = useState([]);
+    const [centerProfile, setCenterProfile] = useState(null);
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [exporting, setExporting] = useState(false);
 
-    const [formVisible, setFormVisible] = useState(false);
-    const [editingId, setEditingId] = useState(null);
-    const [selectedCertificate, setSelectedCertificate] = useState(null);
+    const [selectedStudent, setSelectedStudent] = useState(null);
+    const [existingRequest, setExistingRequest] = useState(null);
 
-    const [form, setForm] = useState({ ...EMPTY_FORM });
+    const [percentage, setPercentage] = useState("");
+    const [agreed, setAgreed] = useState(false);
 
-    const [search, setSearch] = useState("");
-    const [statusFilter, setStatusFilter] = useState("");
-    const [dateFrom, setDateFrom] = useState("");
-    const [dateTo, setDateTo] = useState("");
-
-    const [success, setSuccess] = useState("");
+    const [viewItem, setViewItem] = useState(null);
     const [error, setError] = useState("");
+    const [success, setSuccess] = useState("");
+    const [search, setSearch] = useState("");
+
+    async function loadData() {
+        setLoading(true);
+        setError("");
+
+        try {
+            const requests = await Promise.allSettled([
+                api.get("/students/center/"),
+                api.get("/certificates/center/"),
+            ]);
+
+            const [studentRes, certificateRes] = requests;
+
+            if (studentRes.status === "fulfilled") {
+                setStudents(asList(studentRes.value.data));
+            } else {
+                setStudents([]);
+                setError(`Unable to load students: ${errorMessage(studentRes.reason)}`);
+            }
+
+            if (certificateRes.status === "fulfilled") {
+                setCertificates(asList(certificateRes.value.data));
+            } else {
+                setCertificates([]);
+                setError(`Unable to load certificate requests: ${errorMessage(certificateRes.reason)}`);
+            }
+
+            const profileRes = await api.get("/centers/wallet/").catch(() => ({ data: null }));
+            setCenterProfile(profileRes.data);
+
+        } catch (err) {
+            setError(errorMessage(err));
+        } finally {
+            setLoading(false);
+        }
+    }
 
     useEffect(() => {
         loadData();
     }, []);
 
-    const loadData = async () => {
-        try {
-            setLoading(true);
+    useEffect(() => {
+        if (!requestedStudentId || loading) return;
+
+        const student = students.find(
+            (item) => String(item.id) === String(requestedStudentId)
+        );
+
+        if (!student) {
+            setError("The selected student was not found in this center.");
+            return;
+        }
+
+        const completion = student.duration_completion_date
+            ? new Date(`${student.duration_completion_date}T00:00:00`)
+            : null;
+
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        const days = completion
+            ? Math.floor((today.getTime() - completion.getTime()) / 86400000)
+            : -1;
+
+        if (!completion || days < 0) {
+            setError("Course duration is not completed yet.");
+            return;
+        }
+
+        if (days > 30) {
+            setError("The 30-day certificate request window has expired.");
+            return;
+        }
+
+        const prior = certificates.find(
+            (item) =>
+                String(item.student) === String(student.id) &&
+                String(item.course) === String(student.course)
+        );
+
+        if (prior && !["REJECTED", "DRAFT"].includes(prior.status)) {
+            setExistingRequest(prior);
+            setSelectedStudent(student);
+            setPercentage(prior.submitted_percentage ?? "");
+            setAgreed(Boolean(prior.declaration_accepted));
             setError("");
-
-            const [certificateResponse, resultResponse, examResponse, batchResponse] =
-                await Promise.all([
-                    api.get("/certificates/center/"),
-                    api.get("/results/center/"),
-                    api.get("/exams/center/"),
-                    api.get("/batches/"),
-                ]);
-
-            setCertificates(
-                Array.isArray(certificateResponse.data)
-                    ? certificateResponse.data
-                    : []
-            );
-
-            setResults(
-                Array.isArray(resultResponse.data)
-                    ? resultResponse.data
-                    : []
-            );
-
-            setExams(
-                Array.isArray(examResponse.data)
-                    ? examResponse.data
-                    : []
-            );
-
-            setBatches(
-                Array.isArray(batchResponse.data)
-                    ? batchResponse.data
-                    : []
-            );
-        } catch (err) {
-            console.error("Certificate loading error:", err);
-            setError(
-                getErrorMessage(err, "Unable to load certificates.")
-            );
-        } finally {
-            setLoading(false);
+            return;
         }
-    };
 
-    const refreshCertificates = async () => {
-        const response = await api.get("/certificates/center/");
-
-        setCertificates(
-            Array.isArray(response.data) ? response.data : []
-        );
-    };
-
-    const getCourseId = (result) => {
-        if (!result) return null;
-
-        const exam = exams.find(
-            (item) => String(item.id) === String(result.exam)
-        );
-
-        const batch = batches.find(
-            (item) => String(item.id) === String(exam?.batch)
-        );
-
-        return batch?.course ?? null;
-    };
-
-    const getCourseName = (result) => {
-        if (!result) return "-";
-
-        if (result.course_name) return result.course_name;
-
-        const exam = exams.find(
-            (item) => String(item.id) === String(result.exam)
-        );
-
-        const batch = batches.find(
-            (item) => String(item.id) === String(exam?.batch)
-        );
-
-        return batch?.course_name ||
-            `Course #${getCourseId(result) || "-"}`;
-    };
-
-    const getResultLabel = (result) => {
-        const exam = exams.find(
-            (item) => String(item.id) === String(result.exam)
-        );
-
-        return `${result.exam_title || exam?.title || `Exam #${result.exam}`} — ${
-            result.student_name || `Student #${result.student}`
-        } (${result.percentage ?? 0}%)`;
-    };
-
-    const eligibleResults = useMemo(() => {
-        return results.filter((result) => {
-            if (result.result_status !== "PASS") return false;
-
-            const courseId = getCourseId(result);
-
-            if (!courseId) return false;
-
-            // During editing, allow the certificate's existing result.
-            if (
-                editingId &&
-                certificates.some(
-                    (certificate) =>
-                        String(certificate.id) === String(editingId) &&
-                        String(certificate.result) === String(result.id)
-                )
-            ) {
-                return true;
-            }
-
-            // Avoid another certificate for the same student and course.
-            return !certificates.some(
-                (certificate) =>
-                    String(certificate.student) === String(result.student) &&
-                    String(certificate.course) === String(courseId)
-            );
-        });
-    }, [results, certificates, exams, batches, editingId]);
-
-    const selectedResult = results.find(
-        (result) => String(result.id) === String(form.result)
-    );
-
-    const filteredCertificates = useMemo(() => {
-        const query = search.trim().toLowerCase();
-
-        return certificates
-            .filter((certificate) => {
-                const searchable = [
-                    certificate.certificate_number,
-                    certificate.student_name,
-                    certificate.student_registration_number,
-                    certificate.course_name,
-                ]
-                    .filter(Boolean)
-                    .join(" ")
-                    .toLowerCase();
-
-                return (
-                    (!query || searchable.includes(query)) &&
-                    (!statusFilter || certificate.status === statusFilter) &&
-                    (!dateFrom || certificate.completion_date >= dateFrom) &&
-                    (!dateTo || certificate.completion_date <= dateTo)
-                );
-            })
-            .sort((a, b) =>
-                String(b.created_at || "").localeCompare(
-                    String(a.created_at || "")
-                )
-            );
-    }, [certificates, search, statusFilter, dateFrom, dateTo]);
-
-    const summary = {
-        total: certificates.length,
-        draft: certificates.filter((item) => item.status === "DRAFT").length,
-        issued: certificates.filter((item) => item.status === "ISSUED").length,
-        revoked: certificates.filter((item) => item.status === "REVOKED").length,
-    };
-
-    const resetForm = () => {
-        setForm({ ...EMPTY_FORM });
-        setEditingId(null);
-        setFormVisible(false);
-    };
-
-    const openCreateForm = () => {
-        setSuccess("");
+        setSelectedStudent(student);
+        setExistingRequest(prior || null);
+        setPercentage(prior?.submitted_percentage ?? "");
+        setAgreed(Boolean(prior?.declaration_accepted));
         setError("");
-        setForm({ ...EMPTY_FORM });
-        setEditingId(null);
-        setSelectedCertificate(null);
-        setFormVisible(true);
-    };
 
-    const openEditForm = (certificate) => {
-        setSuccess("");
-        setError("");
-        setSelectedCertificate(null);
+    }, [requestedStudentId, loading, students, certificates]);
 
-        setEditingId(certificate.id);
+    const filtered = useMemo(() => {
+        const q = search.trim().toLowerCase();
 
-        setForm({
-            result: String(certificate.result),
-            completion_date: certificate.completion_date || "",
-            issue_date: certificate.issue_date || "",
-            status: certificate.status || "DRAFT",
-            remarks: certificate.remarks || "",
-        });
+        return certificates.filter((item) =>
+            [
+                item.student_name,
+                item.student_registration_number,
+                item.course_name,
+                item.status,
+            ]
+                .filter(Boolean)
+                .join(" ")
+                .toLowerCase()
+                .includes(q)
+        );
+    }, [certificates, search]);
 
-        setFormVisible(true);
-    };
-
-    const handleChange = (event) => {
-        const { name, value } = event.target;
-
-        setForm((previous) => ({
-            ...previous,
-            [name]: value,
-        }));
-    };
-
-    const handleSubmit = async (event) => {
+    async function submitRequest(event) {
         event.preventDefault();
-
-        setSuccess("");
         setError("");
+        setSuccess("");
 
-        if (!selectedResult) {
-            setError("Select a passing result.");
+        if (!selectedStudent) {
+            setError("Please select a valid student.");
             return;
         }
 
-        const courseId = getCourseId(selectedResult);
-
-        if (!courseId) {
-            setError("The selected result's course could not be identified.");
+        if (!agreed) {
+            setError("Please tick I agree before submitting the request.");
             return;
         }
 
-        if (
-            form.issue_date &&
-            form.issue_date < form.completion_date
-        ) {
-            setError("Issue date cannot be before completion date.");
+        const value = Number(percentage);
+
+        if (!Number.isFinite(value) || value < 0 || value > 100) {
+            setError("Enter a valid percentage between 0 and 100.");
             return;
         }
 
         const payload = {
-            student: Number(selectedResult.student),
-            course: Number(courseId),
-            result: Number(selectedResult.id),
-            completion_date: form.completion_date,
-            status: form.status,
-            remarks: form.remarks.trim(),
+            student: selectedStudent.id,
+            course: selectedStudent.course,
+            submitted_percentage: value.toFixed(2),
+            declaration_accepted: true,
         };
 
-        if (form.issue_date) {
-            payload.issue_date = form.issue_date;
-        }
+        setSaving(true);
 
         try {
-            setSaving(true);
-
-            let response;
-
-            if (editingId) {
-                response = await api.patch(
-                    `/certificates/center/${editingId}/`,
+            if (existingRequest) {
+                await api.patch(
+                    `/certificates/center/${existingRequest.id}/`,
                     payload
                 );
             } else {
-                response = await api.post(
-                    "/certificates/center/",
-                    payload
-                );
+                await api.post("/certificates/center/", payload);
             }
 
             setSuccess(
-                `Certificate ${response.data.certificate_number} ${
-                    editingId ? "updated" : "created"
-                } successfully.`
+                "Certificate request submitted successfully. It is now available in Certificate Requests for tracking."
             );
 
-            resetForm();
-            await refreshCertificates();
+            await loadData();
+
+            window.setTimeout(() => {
+                navigate("/center-certificates", { replace: true });
+            }, 900);
+
         } catch (err) {
-            console.error("Certificate save error:", err);
-            setError(
-                getErrorMessage(err, "Unable to save certificate.")
-            );
+            setError(errorMessage(err));
         } finally {
             setSaving(false);
         }
-    };
+    }
 
-    const viewCertificate = async (certificateId) => {
+    async function downloadExcel() {
+        setExporting(true);
         setError("");
-        setSuccess("");
 
         try {
             const response = await api.get(
-                `/certificates/center/${certificateId}/`
+                "/certificates/center/export/",
+                { responseType: "blob" }
             );
 
-            setSelectedCertificate(response.data);
-            setFormVisible(false);
+            const url = URL.createObjectURL(
+                new Blob([response.data], {
+                    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                })
+            );
+
+            const anchor = document.createElement("a");
+            anchor.href = url;
+            anchor.download = "ASM-Certificate-Requests.xlsx";
+            anchor.click();
+
+            URL.revokeObjectURL(url);
+
         } catch (err) {
-            setError(
-                getErrorMessage(err, "Unable to load certificate.")
-            );
+            setError(errorMessage(err));
+        } finally {
+            setExporting(false);
         }
-    };
+    }
 
-    const deleteCertificate = async (certificate) => {
-        const confirmed = window.confirm(
-            `Delete certificate ${certificate.certificate_number}?`
-        );
+    if (requestedStudentId) {
+        return (
+            <main className="min-vh-100 py-4" style={{ background: "#F4F7FB" }}>
+                <div className="container" style={{ maxWidth: 900 }}>
 
-        if (!confirmed) return;
-
-        setError("");
-        setSuccess("");
-
-        try {
-            await api.delete(
-                `/certificates/center/${certificate.id}/`
-            );
-
-            setSuccess(
-                `Certificate ${certificate.certificate_number} deleted.`
-            );
-
-            setSelectedCertificate(null);
-            await refreshCertificates();
-        } catch (err) {
-            setError(
-                getErrorMessage(err, "Unable to delete certificate.")
-            );
-        }
-    };
-
-    const clearFilters = () => {
-        setSearch("");
-        setStatusFilter("");
-        setDateFrom("");
-        setDateTo("");
-    };
-
-    return (
-        <div className="container-fluid py-4">
-            {/* Page header */}
-            <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
-                <div>
-                    <button
-                        type="button"
-                        className="btn btn-sm btn-outline-secondary mb-2"
-                        onClick={() => navigate("/center-dashboard")}
-                    >
-                        <i className="bi bi-arrow-left me-2"></i>
-                        Back to Dashboard
-                    </button>
-
-                    <h2 className="fw-bold mb-1">Certificates</h2>
-
-                    <p className="text-muted mb-0">
-                        Create and manage certificates from passing results.
-                    </p>
-                </div>
-
-                <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={openCreateForm}
-                >
-                    <i className="bi bi-plus-lg me-2"></i>
-                    Create Certificate
-                </button>
-            </div>
-
-            {success && (
-                <div className="alert alert-success alert-dismissible">
-                    {success}
-                    <button
-                        type="button"
-                        className="btn-close"
-                        onClick={() => setSuccess("")}
-                    ></button>
-                </div>
-            )}
-
-            {error && (
-                <div className="alert alert-danger alert-dismissible">
-                    {error}
-                    <button
-                        type="button"
-                        className="btn-close"
-                        onClick={() => setError("")}
-                    ></button>
-                </div>
-            )}
-
-            {/* Summary */}
-            <div className="row g-3 mb-4">
-                {[
-                    ["Total Certificates", summary.total, "bi-award", "primary"],
-                    ["Draft", summary.draft, "bi-file-earmark", "secondary"],
-                    ["Issued", summary.issued, "bi-patch-check", "success"],
-                    ["Revoked", summary.revoked, "bi-x-circle", "danger"],
-                ].map(([title, value, icon, color]) => (
-                    <div className="col-6 col-lg-3" key={title}>
-                        <div className="card border-0 shadow-sm h-100">
-                            <div className="card-body d-flex justify-content-between align-items-center">
-                                <div>
-                                    <div className="text-muted small">{title}</div>
-                                    <h3 className="fw-bold mb-0">{value}</h3>
-                                </div>
-                                <i className={`bi ${icon} fs-2 text-${color}`}></i>
-                            </div>
+                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                        <div>
+                            <h1 className="h3 fw-bold mb-1">
+                                Certificate &amp; Marks Request in %
+                            </h1>
+                            <p className="text-secondary mb-0">
+                                Submit the student's course completion and percentage details.
+                            </p>
                         </div>
-                    </div>
-                ))}
-            </div>
 
-            {/* Create/Edit form */}
-            {formVisible && (
-                <div className="card border-0 shadow-sm mb-4">
-                    <div className="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-                        <h5 className="mb-0">
-                            {editingId ? "Edit Certificate" : "Create Certificate"}
-                        </h5>
-
-                        <button
-                            type="button"
-                            className="btn-close btn-close-white"
-                            onClick={resetForm}
-                            disabled={saving}
-                        ></button>
+                        <Link to="/center-certificates" className="btn btn-outline-secondary">
+                            Back to Requests
+                        </Link>
                     </div>
 
-                    <form onSubmit={handleSubmit}>
-                        <div className="card-body">
-                            <div className="row g-3">
-                                <div className="col-12">
-                                    <label className="form-label">
-                                        Passing Exam Result *
-                                    </label>
+                    {loading && <div className="alert alert-info">Loading student details…</div>}
+                    {error && <div className="alert alert-danger">{error}</div>}
+                    {success && <div className="alert alert-success">{success}</div>}
 
-                                    <select
-                                        className="form-select"
-                                        name="result"
-                                        value={form.result}
-                                        onChange={handleChange}
-                                        required
-                                    >
-                                        <option value="">
-                                            Select passing result
-                                        </option>
+                    {selectedStudent &&
+                        (!existingRequest || ["REJECTED", "DRAFT"].includes(existingRequest.status)) && (
+                            <form
+                                onSubmit={submitRequest}
+                                className="card border-0 shadow-sm rounded-4 overflow-hidden"
+                            >
+                                <div className="px-4 py-3 text-white" style={{ background: "#12652C" }}>
+                                    <h2 className="h5 fw-bold mb-0 text-center">
+                                        Certificate &amp; Marks Request in %
+                                    </h2>
+                                </div>
 
-                                        {eligibleResults.map((result) => (
-                                            <option
-                                                key={result.id}
-                                                value={result.id}
-                                            >
-                                                {getResultLabelForForm(result, exams)}
-                                            </option>
+                                <div className="card-body p-4">
+                                    <h2 className="h5 fw-bold mb-3">Student Details</h2>
+
+                                    <div className="row g-3 mb-4">
+                                        {[
+                                            ["Student Name", fullName(selectedStudent)],
+                                            ["Father's Name", selectedStudent.father_name || "—"],
+                                            ["Registration Number", selectedStudent.registration_number],
+                                            ["Course Name", selectedStudent.course_name],
+                                            ["Admission Date", dateLabel(selectedStudent.admission_date)],
+                                            ["Course Completion Date", dateLabel(selectedStudent.duration_completion_date)],
+                                        ].map(([label, value]) => (
+                                            <div className="col-md-6" key={label}>
+                                                <div className="small text-secondary">{label}</div>
+                                                <div className="fw-semibold">{value || "—"}</div>
+                                            </div>
                                         ))}
-                                    </select>
+                                    </div>
 
-                                    <small className="text-muted">
-                                        Only passing results without an existing certificate are available.
-                                    </small>
-                                </div>
+                                    <div className="border-top pt-4">
+                                        <label className="form-label fw-semibold" htmlFor="percentage">
+                                            Percentage %
+                                        </label>
 
-                                {selectedResult && (
-                                    <>
-                                        <div className="col-md-6">
-                                            <label className="form-label">Student</label>
-                                            <input
-                                                className="form-control"
-                                                value={selectedResult.student_name || `Student #${selectedResult.student}`}
-                                                readOnly
-                                            />
+                                        <input
+                                            id="percentage"
+                                            type="number"
+                                            className="form-control"
+                                            min="0"
+                                            max="100"
+                                            step="0.01"
+                                            value={percentage}
+                                            onChange={(e) => setPercentage(e.target.value)}
+                                            placeholder="Type %"
+                                            required
+                                        />
+                                    </div>
+
+                                    <div className="mt-4">
+                                        <p className="mb-2" style={{ lineHeight: 1.7 }}>
+                                            <span className="text-danger fw-semibold">
+                                                Centre Director Declaration :
+                                            </span>{" "}
+                                            <span className="text-secondary fst-italic">
+                                                I have read and understood all the conditions and instructions regarding
+                                                the examination in ASM. I also understand that it is my responsibility
+                                                to make the examination criteria and other conditions of ASM clear to
+                                                the student before submitting the online Certificate Request. I am also
+                                                aware that ASM does not verify the marksheet percentage at the time of
+                                                submission of the Certificate Request.
+                                            </span>
+                                        </p>
+                                    </div>
+
+                                    <div className="mt-4">
+                                        <div className="fw-semibold mb-2">
+                                            Please Keep These Documents Safe for Future Use &amp; Student Verification Purpose.
+                                        </div>
+                                        <ol className="ps-4 mb-0">
+                                            <li>Admission Form.</li>
+                                            <li>Stamp Size Photo.</li>
+                                            <li>Student's Aadhaar Card.</li>
+                                            <li>Xerox Copy of Last Qualification.</li>
+                                            <li>Final Examination Copy.</li>
+                                        </ol>
+                                    </div>
+
+                                    <div className="row align-items-center g-3 mt-3">
+                                        <div className="col-md-7">
+                                            <div className="form-check">
+                                                <input
+                                                    id="request-agree"
+                                                    className="form-check-input"
+                                                    type="checkbox"
+                                                    checked={agreed}
+                                                    onChange={(e) => setAgreed(e.target.checked)}
+                                                />
+                                                <label className="form-check-label fw-semibold" htmlFor="request-agree">
+                                                    I agree with above statement.
+                                                </label>
+                                            </div>
                                         </div>
 
-                                        <div className="col-md-3">
-                                            <label className="form-label">Grade</label>
-                                            <input
-                                                className="form-control"
-                                                value={selectedResult.grade || "-"}
-                                                readOnly
-                                            />
+                                        <div className="col-md-5 text-md-end">
+                                            {centerProfile?.director_signature ? (
+                                                <img
+                                                    src={centerProfile.director_signature}
+                                                    alt="Centre Director Signature"
+                                                    style={{
+                                                        maxWidth: 220,
+                                                        maxHeight: 90,
+                                                        objectFit: "contain",
+                                                        border: "1px solid #dee2e6",
+                                                        padding: 8,
+                                                        background: "white",
+                                                    }}
+                                                />
+                                            ) : (
+                                                <span className="small text-secondary">
+                                                    Centre Director Signature
+                                                </span>
+                                            )}
                                         </div>
+                                    </div>
 
-                                        <div className="col-md-3">
-                                            <label className="form-label">Percentage</label>
-                                            <input
-                                                className="form-control"
-                                                value={`${selectedResult.percentage ?? "-"}%`}
-                                                readOnly
-                                            />
-                                        </div>
-                                    </>
-                                )}
-
-                                <div className="col-md-6">
-                                    <label className="form-label">
-                                        Completion Date *
-                                    </label>
-
-                                    <input
-                                        type="date"
-                                        name="completion_date"
-                                        className="form-control"
-                                        value={form.completion_date}
-                                        onChange={handleChange}
-                                        max={new Date().toLocaleDateString("en-CA")}
-                                        required
-                                    />
+                                    <div className="d-flex justify-content-center mt-4">
+                                        <button
+                                            className="btn btn-success px-5 py-2 fw-semibold"
+                                            type="submit"
+                                            disabled={saving || !agreed}
+                                        >
+                                            {saving ? "Submitting…" : "Request Submit"}
+                                        </button>
+                                    </div>
                                 </div>
+                            </form>
+                        )}
 
-                                <div className="col-md-6">
-                                    <label className="form-label">Issue Date</label>
-
-                                    <input
-                                        type="date"
-                                        name="issue_date"
-                                        className="form-control"
-                                        value={form.issue_date}
-                                        onChange={handleChange}
-                                        min={form.completion_date || undefined}
-                                        max={new Date().toLocaleDateString("en-CA")}
-                                    />
-                                </div>
-
-                                <div className="col-md-6">
-                                    <label className="form-label">Status *</label>
-
-                                    <select
-                                        name="status"
-                                        className="form-select"
-                                        value={form.status}
-                                        onChange={handleChange}
-                                        required
-                                    >
-                                        {Object.entries(STATUSES).map(
-                                            ([value, label]) => (
-                                                <option key={value} value={value}>
-                                                    {label}
-                                                </option>
-                                            )
-                                        )}
-                                    </select>
-                                </div>
-
-                                <div className="col-12">
-                                    <label className="form-label">Remarks</label>
-
-                                    <textarea
-                                        name="remarks"
-                                        className="form-control"
-                                        rows="3"
-                                        value={form.remarks}
-                                        onChange={handleChange}
-                                        placeholder="Optional remarks"
-                                    ></textarea>
-                                </div>
+                    {selectedStudent &&
+                        existingRequest &&
+                        !["REJECTED", "DRAFT"].includes(existingRequest.status) && (
+                            <div className="alert alert-info">
+                                A certificate request for this student already exists.
+                                Current status: <strong>{existingRequest.status}</strong>.
+                                You can track it in Certificate Requests.
                             </div>
-                        </div>
-
-                        <div className="card-footer bg-white d-flex justify-content-end gap-2">
-                            <button
-                                type="button"
-                                className="btn btn-outline-secondary"
-                                onClick={resetForm}
-                                disabled={saving}
-                            >
-                                Cancel
-                            </button>
-
-                            <button
-                                type="submit"
-                                className="btn btn-primary"
-                                disabled={saving}
-                            >
-                                {saving ? "Saving..." : "Save Certificate"}
-                            </button>
-                        </div>
-                    </form>
+                        )}
                 </div>
-            )}
+            </main>
+        );
+    }
 
-            {/* Selected certificate details */}
-            {selectedCertificate && (
-                <div className="card border-0 shadow-sm mb-4">
-                    <div className="card-header bg-light d-flex justify-content-between align-items-center">
-                        <h5 className="mb-0">Certificate Details</h5>
-
-                        <button
-                            type="button"
-                            className="btn-close"
-                            onClick={() => setSelectedCertificate(null)}
-                        ></button>
-                    </div>
-
-                    <div className="card-body">
-                        <div className="text-center border rounded-3 bg-light p-4 mb-4">
-                            <i className="bi bi-award fs-1 text-primary"></i>
-                            <h4 className="fw-bold mt-2">
-                                Certificate of Completion
-                            </h4>
-
-                            <div className="text-muted">
-                                {selectedCertificate.certificate_number}
-                            </div>
-
-                            <h3 className="fw-bold mt-3">
-                                {selectedCertificate.student_name}
-                            </h3>
-
-                            <p className="mb-1">has successfully completed</p>
-
-                            <h5 className="text-primary">
-                                {selectedCertificate.course_name}
-                            </h5>
-
-                            <span
-                                className={`badge ${statusClass(selectedCertificate.status)} mt-2`}
-                            >
-                                {STATUSES[selectedCertificate.status] || selectedCertificate.status}
-                            </span>
-                        </div>
-
-                        <div className="row g-3">
-                            <Detail label="Registration Number" value={selectedCertificate.student_registration_number} />
-                            <Detail label="Grade" value={selectedCertificate.grade} />
-                            <Detail label="Percentage" value={`${selectedCertificate.percentage}%`} />
-                            <Detail label="Completion Date" value={formatDate(selectedCertificate.completion_date)} />
-                            <Detail label="Issue Date" value={formatDate(selectedCertificate.issue_date)} />
-                            <Detail label="Issued By" value={selectedCertificate.issued_by_name} />
-                            <Detail label="Result" value={selectedCertificate.result_status} />
-                            <Detail label="Created" value={formatDateTime(selectedCertificate.created_at)} />
-                        </div>
-
-                        <div className="mt-3">
-                            <strong>Remarks</strong>
-                            <p className="text-muted mb-0">
-                                {selectedCertificate.remarks || "No remarks"}
-                            </p>
-                        </div>
-
-                        <div className="d-flex justify-content-end gap-2 mt-4">
-                            <button
-                                type="button"
-                                className="btn btn-outline-danger"
-                                onClick={() => deleteCertificate(selectedCertificate)}
-                            >
-                                Delete
-                            </button>
-
-                            <button
-                                type="button"
-                                className="btn btn-primary"
-                                onClick={() => openEditForm(selectedCertificate)}
-                            >
-                                Edit
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Search and filters */}
-            <div className="card border-0 shadow-sm mb-4">
-                <div className="card-body">
-                    <div className="row g-3">
-                        <div className="col-lg-5">
-                            <label className="form-label">Search</label>
-
-                            <input
-                                className="form-control"
-                                placeholder="Certificate number, student, course..."
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                            />
-                        </div>
-
-                        <div className="col-md-4 col-lg-2">
-                            <label className="form-label">Status</label>
-
-                            <select
-                                className="form-select"
-                                value={statusFilter}
-                                onChange={(e) => setStatusFilter(e.target.value)}
-                            >
-                                <option value="">All Statuses</option>
-
-                                {Object.entries(STATUSES).map(
-                                    ([value, label]) => (
-                                        <option key={value} value={value}>
-                                            {label}
-                                        </option>
-                                    )
-                                )}
-                            </select>
-                        </div>
-
-                        <div className="col-md-4 col-lg-2">
-                            <label className="form-label">Completion From</label>
-
-                            <input
-                                type="date"
-                                className="form-control"
-                                value={dateFrom}
-                                onChange={(e) => setDateFrom(e.target.value)}
-                            />
-                        </div>
-
-                        <div className="col-md-4 col-lg-3">
-                            <label className="form-label">Completion To</label>
-
-                            <input
-                                type="date"
-                                className="form-control"
-                                value={dateTo}
-                                onChange={(e) => setDateTo(e.target.value)}
-                            />
-                        </div>
-
-                        <div className="col-12 text-end">
-                            <button
-                                type="button"
-                                className="btn btn-sm btn-outline-secondary"
-                                onClick={clearFilters}
-                            >
-                                Clear Filters
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* Certificate register */}
-            <div className="card border-0 shadow-sm">
-                <div className="card-body p-0">
-                    <div className="p-4 border-bottom">
-                        <h5 className="fw-bold mb-1">Certificate Register</h5>
-                        <small className="text-muted">
-                            {filteredCertificates.length} certificate(s) found
-                        </small>
-                    </div>
-
-                    {loading ? (
-                        <div className="text-center py-5">
-                            <div className="spinner-border text-primary"></div>
-                            <p className="text-muted mt-3">Loading certificates...</p>
-                        </div>
-                    ) : filteredCertificates.length === 0 ? (
-                        <div className="text-center py-5">
-                            <i className="bi bi-award fs-1 text-primary"></i>
-                            <h5 className="mt-3">No certificates found</h5>
-                            <p className="text-muted">
-                                Create a certificate from a passing result.
-                            </p>
-                            <button
-                                type="button"
-                                className="btn btn-primary"
-                                onClick={openCreateForm}
-                            >
-                                Create Certificate
-                            </button>
-                        </div>
-                    ) : (
-                        <div className="table-responsive">
-                            <table className="table table-hover align-middle mb-0">
-                                <thead className="table-light">
-                                    <tr>
-                                        <th className="px-3">#</th>
-                                        <th>Certificate Number</th>
-                                        <th>Student</th>
-                                        <th>Course</th>
-                                        <th>Grade</th>
-                                        <th>Completion</th>
-                                        <th>Status</th>
-                                        <th className="text-end px-3">Actions</th>
-                                    </tr>
-                                </thead>
-
-                                <tbody>
-                                    {filteredCertificates.map(
-                                        (certificate, index) => (
-                                            <tr key={certificate.id}>
-                                                <td className="px-3">{index + 1}</td>
-
-                                                <td>
-                                                    <strong>
-                                                        {certificate.certificate_number}
-                                                    </strong>
-                                                    <small className="d-block text-muted">
-                                                        {certificate.issue_date
-                                                            ? `Issued ${formatDate(certificate.issue_date)}`
-                                                            : "Not issued"}
-                                                    </small>
-                                                </td>
-
-                                                <td>
-                                                    <strong>
-                                                        {certificate.student_name}
-                                                    </strong>
-                                                    <small className="d-block text-muted">
-                                                        {certificate.student_registration_number || "-"}
-                                                    </small>
-                                                </td>
-
-                                                <td>{certificate.course_name || "-"}</td>
-
-                                                <td>
-                                                    <span
-                                                        className={`badge ${certificate.grade === "F" ? "bg-danger" : "bg-primary"}`}
-                                                    >
-                                                        {certificate.grade || "-"}
-                                                    </span>
-                                                    <small className="d-block text-muted">
-                                                        {certificate.percentage}%
-                                                    </small>
-                                                </td>
-
-                                                <td>{formatDate(certificate.completion_date)}</td>
-
-                                                <td>
-                                                    <span
-                                                        className={`badge ${statusClass(certificate.status)}`}
-                                                    >
-                                                        {STATUSES[certificate.status] || certificate.status}
-                                                    </span>
-                                                </td>
-
-                                                <td className="text-end px-3">
-                                                    <div className="d-flex justify-content-end gap-2">
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm btn-light"
-                                                            title="View"
-                                                            onClick={() => viewCertificate(certificate.id)}
-                                                        >
-                                                            <i className="bi bi-eye"></i>
-                                                        </button>
-
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm btn-light"
-                                                            title="Edit"
-                                                            onClick={() => openEditForm(certificate)}
-                                                        >
-                                                            <i className="bi bi-pencil"></i>
-                                                        </button>
-
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm btn-light text-danger"
-                                                            title="Delete"
-                                                            onClick={() => deleteCertificate(certificate)}
-                                                        >
-                                                            <i className="bi bi-trash"></i>
-                                                        </button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        )
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </div>
-            </div>
-        </div>
-    );
-}
-
-function Detail({ label, value }) {
     return (
-        <div className="col-md-6">
-            <div className="p-3 rounded-3 h-100" style={{ background: "#F8FAFC" }}>
-                <small className="text-muted d-block mb-1">{label}</small>
-                <div className="fw-semibold text-break">{value || "-"}</div>
+        <main className="min-vh-100 py-4" style={{ background: "#F4F7FB" }}>
+            <div className="container-fluid px-4">
+                <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                    <div>
+                        <h1 className="h3 fw-bold mb-1">Certificate Requests</h1>
+                        <p className="text-secondary mb-0">
+                            Track requests submitted by your center and their Super Admin approval status.
+                        </p>
+                    </div>
+
+                    <div className="d-flex flex-wrap gap-2">
+                        <button
+                            className="btn btn-outline-success"
+                            onClick={downloadExcel}
+                            disabled={exporting || !filtered.length}
+                        >
+                            {exporting ? "Preparing…" : "Download Excel"}
+                        </button>
+
+                        <button className="btn btn-outline-secondary" onClick={loadData}>
+                            Refresh
+                        </button>
+
+                        <Link to="/center-dashboard" className="btn btn-outline-secondary">
+                            Back to Dashboard
+                        </Link>
+                    </div>
+                </div>
+
+                {error && <div className="alert alert-danger">{error}</div>}
+                {success && <div className="alert alert-success">{success}</div>}
+
+                <div className="card border-0 shadow-sm rounded-4">
+                    <div className="card-body border-bottom">
+                        <input
+                            className="form-control"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Search student, registration number, course or status"
+                        />
+                    </div>
+
+                    <div className="table-responsive">
+                        <table className="table table-hover align-middle mb-0">
+                            <thead className="table-light">
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Registration Number</th>
+                                    <th>Father's Name</th>
+                                    <th>Course</th>
+                                    <th>Percentage</th>
+                                    <th>Request Date</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                {loading ? (
+                                    <tr>
+                                        <td colSpan="8" className="text-center py-5">Loading requests…</td>
+                                    </tr>
+                                ) : filtered.length === 0 ? (
+                                    <tr>
+                                        <td colSpan="8" className="text-center py-5 text-secondary">
+                                            No certificate requests submitted yet.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filtered.map((item) => (
+                                        <tr key={item.id}>
+                                            <td className="fw-semibold">{item.student_name}</td>
+                                            <td>{item.student_registration_number}</td>
+                                            <td>{item.father_name || "—"}</td>
+                                            <td>{item.course_name}</td>
+                                            <td>{item.submitted_percentage ?? "—"}%</td>
+                                            <td>{dateLabel(item.created_at?.slice(0, 10))}</td>
+                                            <td>
+                                                <span className={`badge ${statusBadge(item.status)}`}>
+                                                    {item.status}
+                                                </span>
+                                                {item.rejection_reason && (
+                                                    <div className="small text-danger mt-1">{item.rejection_reason}</div>
+                                                )}
+                                            </td>
+                                            <td>
+                                                <button
+                                                    className="btn btn-sm btn-outline-primary"
+                                                    onClick={() => setViewItem(item)}
+                                                >
+                                                    View
+                                                </button>
+
+                                                {item.status === "REJECTED" && (
+                                                    <button
+                                                        className="btn btn-sm btn-outline-warning ms-2"
+                                                        onClick={() => navigate(`/center-certificates?studentId=${item.student}`)}
+                                                    >
+                                                        Resubmit
+                                                    </button>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {viewItem && (
+                    <div
+                        className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+                        style={{ background: "#0008", zIndex: 1100 }}
+                        onMouseDown={(e) => {
+                            if (e.target === e.currentTarget) setViewItem(null);
+                        }}
+                    >
+                        <div
+                            className="bg-white rounded-4 shadow-lg w-100 p-4"
+                            style={{ maxWidth: 650, maxHeight: "90vh", overflowY: "auto" }}
+                        >
+                            <div className="d-flex justify-content-between align-items-center mb-3">
+                                <h2 className="h5 fw-bold mb-0">Certificate Request Details</h2>
+                                <button className="btn-close" onClick={() => setViewItem(null)} />
+                            </div>
+
+                            <div className="row g-3">
+                                {[
+                                    ["Student", viewItem.student_name],
+                                    ["Father's Name", viewItem.father_name || "—"],
+                                    ["Registration Number", viewItem.student_registration_number],
+                                    ["Course", viewItem.course_name],
+                                    ["Submitted Percentage", `${viewItem.submitted_percentage ?? "—"}%`],
+                                    ["Verified Percentage", `${viewItem.verified_percentage ?? "Pending"}%`],
+                                    ["Completion Date", dateLabel(viewItem.completion_date)],
+                                    ["Status", viewItem.status],
+                                    ["Verification", viewItem.verification_status],
+                                    ["Rejection Reason", viewItem.rejection_reason || "—"],
+                                ].map(([label, value]) => (
+                                    <div className="col-md-6" key={label}>
+                                        <div className="small text-secondary">{label}</div>
+                                        <div className="fw-semibold">{value}</div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="text-end mt-4">
+                                <button className="btn btn-secondary" onClick={() => setViewItem(null)}>
+                                    Close
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
-        </div>
+        </main>
     );
-}
-
-function getResultLabelForForm(result, exams) {
-    const exam = exams.find(
-        (item) => String(item.id) === String(result.exam)
-    );
-
-    return `${result.exam_title || exam?.title || `Exam #${result.exam}`} — ${
-        result.student_name || `Student #${result.student}`
-    } (${result.percentage ?? 0}%)`;
 }

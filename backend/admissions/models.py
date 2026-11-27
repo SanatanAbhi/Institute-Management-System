@@ -130,6 +130,9 @@ class Admission(models.Model):
         blank=True,
     )
 
+    student_declaration_accepted = models.BooleanField(default=False)
+    director_signature_snapshot = models.ImageField(upload_to="admissions/director_signatures/", blank=True, null=True)
+
     # ==========================================================
     # AUDIT INFORMATION
     # ==========================================================

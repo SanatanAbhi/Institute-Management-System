@@ -1,3 +1,11 @@
+import re
+
+from decimal import Decimal
+import os
+
+from django.db import transaction
+from django.core.files.base import ContentFile
+
 from rest_framework import serializers
 
 from .models import Admission
@@ -5,6 +13,14 @@ from students.models import Student
 from courses.models import Course
 from batches.models import Batch
 
+from centers.signatures import ensure_center_director_signature
+from centers.models import (
+    CenterWallet,
+    WalletTransaction,
+    ASMFinancialConfiguration,
+)
+
+from centers.transaction_ids import generate_transaction_id
 
 class AdmissionSerializer(serializers.ModelSerializer):
 
@@ -84,6 +100,8 @@ class AdmissionSerializer(serializers.ModelSerializer):
             "payment_status",
 
             "remarks",
+            "student_declaration_accepted",
+            "director_signature_snapshot",
 
             "created_at",
             "updated_at",
@@ -99,6 +117,8 @@ class AdmissionSerializer(serializers.ModelSerializer):
             "course_code",
             "batch_name",
             "batch_code",
+            "student_declaration_accepted",
+            "director_signature_snapshot",
             "final_fee",
             "pending_amount",
             "payment_status",
@@ -107,10 +127,10 @@ class AdmissionSerializer(serializers.ModelSerializer):
         ]
 
 
+
 class AdmissionCreateSerializer(serializers.ModelSerializer):
 
     class Meta:
-
         model = Admission
 
         fields = [
@@ -123,101 +143,69 @@ class AdmissionCreateSerializer(serializers.ModelSerializer):
             "discount",
             "paid_amount",
             "remarks",
+            "student_declaration_accepted",
         ]
 
     def validate(self, attrs):
 
         request = self.context["request"]
 
-        center = getattr(
-            request.user,
-            "center",
-            None
-        )
+        center = getattr(request.user, "center_profile", None)
 
         if center is None:
             raise serializers.ValidationError(
                 "Center profile not found for this user."
             )
+        ensure_center_director_signature(center)
+        if not center.director_signature:
+            raise serializers.ValidationError({
+                "director_signature": "Director signature is missing from the Center profile. Ask Super Admin to update it before taking admissions."
+            })
 
         student = attrs.get("student")
         course = attrs.get("course")
         batch = attrs.get("batch")
 
-        # ------------------------------------------------------
-        # Student must belong to logged-in center
-        # ------------------------------------------------------
+        admission_status = attrs.get("status", "CONFIRMED")
+
+        if admission_status in ["CANCELLED", "COMPLETED"]:
+            raise serializers.ValidationError({
+                "status": "New admissions cannot start as cancelled or completed."
+            })
 
         if student.center_id != center.id:
             raise serializers.ValidationError({
-                "student": (
-                    "Selected student does not belong "
-                    "to your center."
-                )
+                "student": "Selected student does not belong to your center."
             })
-
-        # ------------------------------------------------------
-        # Course must match student's course
-        # ------------------------------------------------------
 
         if student.course_id != course.id:
             raise serializers.ValidationError({
-                "course": (
-                    "Selected course does not match "
-                    "the student's course."
-                )
+                "course": "Selected course does not match the student's course."
             })
-
-        # ------------------------------------------------------
-        # Batch must belong to center
-        # ------------------------------------------------------
 
         if batch.center_id != center.id:
             raise serializers.ValidationError({
-                "batch": (
-                    "Selected batch does not belong "
-                    "to your center."
-                )
+                "batch": "Selected batch does not belong to your center."
             })
-
-        # ------------------------------------------------------
-        # Batch must belong to selected course
-        # ------------------------------------------------------
 
         if batch.course_id != course.id:
             raise serializers.ValidationError({
-                "batch": (
-                    "Selected batch does not belong "
-                    "to the selected course."
-                )
+                "batch": "Selected batch does not belong to the selected course."
             })
-
-        # ------------------------------------------------------
-        # Prevent duplicate active admission
-        # ------------------------------------------------------
 
         existing_admission = Admission.objects.filter(
             student=student,
-            status__in=[
-                "PENDING",
-                "CONFIRMED",
-            ]
+            status__in=["PENDING", "CONFIRMED"]
         ).exists()
 
         if existing_admission:
             raise serializers.ValidationError({
-                "student": (
-                    "This student already has an active admission."
-                )
+                "student": "This student already has an active admission."
             })
 
-        # ------------------------------------------------------
-        # Course fee validation
-        # ------------------------------------------------------
-
-        course_fee = attrs.get("course_fee", 0)
-        discount = attrs.get("discount", 0)
-        paid_amount = attrs.get("paid_amount", 0)
+        course_fee = attrs.get("course_fee", Decimal("0.00"))
+        discount = attrs.get("discount", Decimal("0.00"))
+        paid_amount = attrs.get("paid_amount", Decimal("0.00"))
 
         if course_fee < 0:
             raise serializers.ValidationError({
@@ -234,36 +222,181 @@ class AdmissionCreateSerializer(serializers.ModelSerializer):
                 "paid_amount": "Paid amount cannot be negative."
             })
 
-        final_fee = course_fee - discount
+        if not attrs.get("student_declaration_accepted", False):
+            raise serializers.ValidationError({
+                "student_declaration_accepted": "Student declaration and agreement must be accepted."
+            })
 
         if discount > course_fee:
             raise serializers.ValidationError({
-                "discount": (
-                    "Discount cannot be greater "
-                    "than course fee."
-                )
+                "discount": "Discount cannot be greater than course fee."
             })
+
+        final_fee = course_fee - discount
 
         if paid_amount > final_fee:
             raise serializers.ValidationError({
-                "paid_amount": (
-                    "Paid amount cannot be greater "
-                    "than final fee."
-                )
+                "paid_amount": "Paid amount cannot be greater than final fee."
             })
 
         return attrs
 
+    # ----------------------------------------------------------
+    # CERTIFICATE FEE CALCULATION
+    # ----------------------------------------------------------
+
+    @staticmethod
+    def get_certificate_fee(course, configuration):
+
+        duration = str(course.duration).strip().lower()
+
+        match = re.search(
+            r"(\d+)\s*(months?|years?|yrs?)\b",
+            duration
+        )
+
+        if not match:
+            raise serializers.ValidationError({
+                "course": (
+                    f"Unsupported course duration: {course.duration}"
+                )
+            })
+
+        duration_number = int(match.group(1))
+        duration_unit = match.group(2)
+
+        if duration_unit.startswith("year") or duration_unit.startswith("yr"):
+            duration_months = duration_number * 12
+        else:
+            duration_months = duration_number
+
+        if duration_months == 6:
+            return configuration.certificate_fee_6_months
+
+        if duration_months == 12:
+            return configuration.certificate_fee_1_year
+
+        raise serializers.ValidationError({
+            "course": (
+                f"No certificate fee rule exists for "
+                f"{course.duration}."
+            )
+        })
+
+    # ----------------------------------------------------------
+    # ATOMIC ADMISSION + WALLET DEDUCTION
+    # ----------------------------------------------------------
+
+    @transaction.atomic
     def create(self, validated_data):
 
         request = self.context["request"]
+        center = request.user.center_profile
 
-        center = request.user.center
+        student = validated_data["student"]
+        course = validated_data["course"]
 
-        return Admission.objects.create(
+        # Step 1: Lock student to prevent concurrent duplicate admissions.
+        student = Student.objects.select_for_update().get(
+            pk=student.pk
+        )
+
+        # Step 2: Recheck duplicate admission after obtaining the lock.
+        if Admission.objects.filter(
+            student=student,
+            status__in=["PENDING", "CONFIRMED"]
+        ).exists():
+
+            raise serializers.ValidationError({
+                "student": "This student already has an active admission."
+            })
+
+        # Step 3: Get and lock ASM financial configuration.
+        ASMFinancialConfiguration.objects.get_or_create(pk=1)
+
+        configuration = (
+            ASMFinancialConfiguration.objects
+            .select_for_update()
+            .get(pk=1)
+        )
+
+        certificate_fee = self.get_certificate_fee(
+            course,
+            configuration
+        )
+
+        minimum_balance = configuration.minimum_admission_balance
+
+        # Step 4: Lock center wallet.
+        try:
+            wallet = (
+                CenterWallet.objects
+                .select_for_update()
+                .get(center=center)
+            )
+        except CenterWallet.DoesNotExist:
+            raise serializers.ValidationError({
+                "wallet": "Center wallet not found. Please contact Super Admin."
+            })
+
+        # Step 5: Check minimum required balance.
+        if wallet.balance < minimum_balance:
+            raise serializers.ValidationError({
+                "wallet": (
+                    f"Insufficient wallet balance. "
+                    f"Your wallet must contain at least "
+                    f"₹{minimum_balance:.2f} before admission. "
+                    f"Current balance: ₹{wallet.balance:.2f}."
+                )
+            })
+
+        # Step 6: Create admission first.
+        # If anything below fails, the atomic transaction rolls it back.
+        admission = Admission.objects.create(
             center=center,
             **validated_data
         )
+        with center.director_signature.open("rb") as signature_file:
+            admission.director_signature_snapshot.save(
+                os.path.basename(center.director_signature.name),
+                ContentFile(signature_file.read()),
+                save=False,
+            )
+        admission.save(update_fields=["director_signature_snapshot", "updated_at"])
+
+        # Step 7: Deduct certificate fee when fee is greater than zero.
+        if certificate_fee > 0:
+
+            wallet.balance -= certificate_fee
+
+            wallet.save(
+                update_fields=["balance", "updated_at"]
+            )
+
+            # Step 8: Generate transaction ID using existing system.
+            transaction_id = generate_transaction_id(
+                center=center,
+                category="WALLET",
+            )
+
+            # Step 9: Create successful debit transaction.
+            WalletTransaction.objects.create(
+                wallet=wallet,
+                transaction_type=WalletTransaction.TransactionType.PURCHASE,
+                amount=certificate_fee,
+                balance_after=wallet.balance,
+                status=WalletTransaction.Status.SUCCESS,
+                transaction_id=transaction_id,
+                related_student=student,
+                description=(
+                    f"Certificate fee for admission "
+                    f"{admission.admission_number}. "
+                    f"Course: {course.course_name}. "
+                    f"Duration: {course.duration}."
+                ),
+            )
+
+        return admission
 
 
 class AdmissionUpdateSerializer(serializers.ModelSerializer):
@@ -291,7 +424,7 @@ class AdmissionUpdateSerializer(serializers.ModelSerializer):
 
         center = getattr(
             request.user,
-            "center",
+            "center_profile",
             None
         )
 
@@ -299,6 +432,7 @@ class AdmissionUpdateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "Center profile not found for this user."
             )
+        ensure_center_director_signature(center)
 
         # ------------------------------------------------------
         # Security check
@@ -373,6 +507,11 @@ class AdmissionUpdateSerializer(serializers.ModelSerializer):
             "paid_amount",
             admission.paid_amount
         )
+
+        if course_fee < 0:
+            raise serializers.ValidationError({
+                "course_fee": "Course fee cannot be negative."
+        })
 
         if discount < 0:
             raise serializers.ValidationError({

@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import api from "../services/api";
 
 const CenterStudents = () => {
+    const navigate = useNavigate();
+    const confirmedOnly = new URLSearchParams(window.location.search).get("confirmed") === "true";
     const [students, setStudents] = useState([]);
     const [courses, setCourses] = useState([]);
     const [batches, setBatches] = useState([]);
@@ -69,7 +72,7 @@ const CenterStudents = () => {
             setLoading(true);
             setError("");
 
-            const response = await api.get("/students/center/");
+            const response = await api.get(confirmedOnly ? "/students/center/?confirmed=true" : "/students/center/");
             setStudents(response.data);
         } catch (err) {
             console.error("Error fetching students:", err);
@@ -425,6 +428,30 @@ const CenterStudents = () => {
         );
     });
 
+    const exportStudentList = () => {
+        const headers = ["Sr.No.", "Student Name", "Father Name", "Course", "Registration No", "Admission Date", "Completion Date", "Confirmed On", "Mobile Number", "Course Status"];
+        const rows = filteredStudents.map((student, index) => [
+            index + 1,
+            `${student.first_name || ""} ${student.last_name || ""}`.trim(),
+            student.father_name || "",
+            student.course_code || student.course_name || "",
+            student.registration_number || "",
+            student.admission_date || "",
+            student.duration_completion_date || "",
+            student.confirmed_on || "",
+            student.phone || "",
+            student.course_duration_complete ? "Completed" : "In Progress",
+        ]);
+        const csv = [headers, ...rows].map(row => row.map(value => `"${String(value ?? "").replaceAll('"', '""')}"`).join(",")).join("\r\n");
+        const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "ASM-Confirmed-Students.csv";
+        link.click();
+        URL.revokeObjectURL(url);
+    };
+
     return (
         <>
             <div className="container-fluid py-4">
@@ -432,14 +459,15 @@ const CenterStudents = () => {
                 {/* Page Header */}
                 <div className="d-flex justify-content-between align-items-center mb-4">
                     <div>
-                        <h2 className="fw-bold mb-1">Students</h2>
+                        <h2 className="fw-bold mb-1">{confirmedOnly ? "Confirmed Students" : "Students"}</h2>
 
                         <p className="text-muted mb-0">
                             Manage students registered under your center
                         </p>
                     </div>
 
-                    <button
+                    {confirmedOnly && <button className="btn btn-success px-4" onClick={exportStudentList}>Download List</button>}
+                    {!confirmedOnly && <button
                         className="btn btn-success px-4"
                         onClick={() => {
                             setShowAddForm(true);
@@ -448,8 +476,10 @@ const CenterStudents = () => {
                         }}
                     >
                         + Add Student
-                    </button>
+                    </button>}
                 </div>
+
+                {confirmedOnly && <div className="alert alert-warning border-0 shadow-sm">It is mandatory to request the certificate within 30 days of the end of the course period.</div>}
 
                 {/* Success Message */}
                 {success && (
@@ -981,10 +1011,10 @@ const CenterStudents = () => {
                             <p className="text-muted mb-3">
                                 {search
                                     ? "Try searching with a different keyword."
-                                    : "Students registered under this center will appear here."}
+                                    : confirmedOnly ? "Confirmed admissions will appear here." : "Students registered under this center will appear here."}
                             </p>
 
-                            {!search && !showAddForm && (
+                            {!confirmedOnly && !search && !showAddForm && (
                                 <button
                                     className="btn btn-success px-4"
                                     onClick={() => {
@@ -1013,29 +1043,19 @@ const CenterStudents = () => {
                                     <thead className="table-light">
 
                                         <tr>
-                                            <th className="px-4">
-                                                Registration No.
-                                            </th>
-
-                                            <th>
-                                                Student Name
-                                            </th>
-
-                                            <th>
-                                                Phone
-                                            </th>
-
-                                            <th>
-                                                Course
-                                            </th>
-
-                                            <th>
-                                                Batch
-                                            </th>
-
-                                            <th>
-                                                Status
-                                            </th>
+                                            {confirmedOnly && <th>Sr.No.</th>}
+                                            <th className="px-4">{confirmedOnly ? "Student Name" : "Registration No."}</th>
+                                            {confirmedOnly && <th>Father Name</th>}
+                                            {!confirmedOnly && <th>Student Name</th>}
+                                            <th>{confirmedOnly ? "Course" : "Phone"}</th>
+                                            {confirmedOnly && <th>Registration No.</th>}
+                                            {confirmedOnly && <th>Adm Date</th>}
+                                            {confirmedOnly && <th>Completion Date</th>}
+                                            {confirmedOnly && <th>Confirmed On</th>}
+                                            {!confirmedOnly && <th>Course</th>}
+                                            {!confirmedOnly && <th>Batch</th>}
+                                            <th>{confirmedOnly ? "Mob No" : "Status"}</th>
+                                            {confirmedOnly && <th>Course Status</th>}
 
                                             <th className="text-center">
                                                 Action
@@ -1046,44 +1066,32 @@ const CenterStudents = () => {
 
                                     <tbody>
 
-                                        {filteredStudents.map((student) => (
-                                            <tr key={student.id}>
-
-                                                <td className="px-4 fw-semibold">
-                                                    {student.registration_number}
-                                                </td>
-
-                                                <td>
-                                                    {student.first_name}{" "}
-                                                    {student.last_name}
-                                                </td>
-
-                                                <td>
-                                                    {student.phone}
-                                                </td>
-
-                                                <td>
-                                                    {student.course_name || "-"}
-                                                </td>
-
-                                                <td>
-                                                    {student.batch_name || "-"}
-                                                </td>
-
-                                                <td>
-
-                                                    <span
-                                                        className={`badge ${
-                                                            student.status ===
-                                                            "ACTIVE"
-                                                                ? "text-bg-success"
-                                                                : "text-bg-secondary"
-                                                        }`}
-                                                    >
+                                        {filteredStudents.map((student, index) => (
+                                            <tr key={student.id} style={confirmedOnly ? { backgroundColor: student.course_duration_complete ? "#EAF7EE" : "#FDECEC" } : undefined}>
+                                                {confirmedOnly && <td>{index + 1}</td>}
+                                                <td className="px-4 fw-semibold">{confirmedOnly ? `${student.first_name || ""} ${student.last_name || ""}`.trim() : student.registration_number}</td>
+                                                {confirmedOnly && <td>{student.father_name || "-"}</td>}
+                                                {!confirmedOnly && <td>{student.first_name} {student.last_name}</td>}
+                                                <td>{confirmedOnly ? (student.course_code || student.course_name || "-") : (student.phone || "-")}</td>
+                                                {confirmedOnly && <td>{student.registration_number}</td>}
+                                                {confirmedOnly && <td>{student.admission_date || "-"}</td>}
+                                                {confirmedOnly && <td>{student.duration_completion_date || "-"}</td>}
+                                                {confirmedOnly && <td>{student.confirmed_on || "-"}</td>}
+                                                {!confirmedOnly && <td>{student.course_name || "-"}</td>}
+                                                {!confirmedOnly && <td>{student.batch_name || "-"}</td>}
+                                                <td>{confirmedOnly ? (student.phone || "-") : null}</td>
+                                                {!confirmedOnly && <td>
+                                                    <span className={`badge ${student.status === "ACTIVE" ? "text-bg-success" : "text-bg-secondary"}`}>
                                                         {student.status}
                                                     </span>
-
-                                                </td>
+                                                    <div className="mt-1">
+                                                        <span className={`badge ${student.course_duration_complete ? "text-bg-success" : "text-bg-danger"}`}>
+                                                            {student.course_duration_complete ? "Duration Completed" : "Duration In Progress"}
+                                                        </span>
+                                                    </div>
+                                                    {student.duration_completion_date && <small className="text-muted d-block mt-1">Until {student.duration_completion_date}</small>}
+                                                </td>}
+                                                {confirmedOnly && <td><span className={`badge ${student.course_duration_complete ? "text-bg-success" : "text-bg-danger"}`}>{student.course_duration_complete ? "Completed" : "In Progress"}</span></td>}
 
                                                 <td className="text-center">
 
@@ -1104,24 +1112,70 @@ const CenterStudents = () => {
                                                         View
                                                     </button>
 
-                                                    <button
+                                                    {!confirmedOnly && <button
                                                         type="button"
                                                         className="btn btn-sm btn-outline-primary me-2"
-                                                        onClick={() =>
-                                                            handleEditStudent(
-                                                                student.id
-                                                            )
-                                                        }
-                                                        disabled={
-                                                            detailLoading ||
-                                                            deletingStudentId !==
-                                                                null
-                                                        }
+                                                        onClick={() => handleEditStudent(student.id)}
+                                                        disabled={detailLoading || deletingStudentId !== null}
                                                     >
                                                         Edit
-                                                    </button>
+                                                    </button>}
 
-                                                    <button
+
+                                                    {confirmedOnly && (() => {
+                                                        const end = student.duration_completion_date
+                                                            ? new Date(`${student.duration_completion_date}T00:00:00`)
+                                                            : null;
+
+                                                        const today = new Date();
+                                                        today.setHours(0, 0, 0, 0);
+
+                                                        const days = end
+                                                            ? Math.floor((today.getTime() - end.getTime()) / 86400000)
+                                                            : -1;
+
+                                                        if (days >= 0 && days <= 30) {
+                                                            return (
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn btn-sm btn-outline-success me-2"
+                                                                    onClick={() => navigate(`/center-certificates?studentId=${student.id}`)}
+                                                                >
+                                                                    Request
+                                                                </button>
+                                                            );
+                                                        }
+
+                                                        if (days > 30) {
+                                                            return (
+                                                                <span className="badge text-bg-danger me-2">
+                                                                    30-day window expired
+                                                                </span>
+                                                            );
+                                                        }
+
+                                                        return (
+                                                            <div className="d-inline-block me-2">
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn btn-sm btn-outline-secondary"
+                                                                    disabled
+                                                                >
+                                                                    Request
+                                                                </button>
+
+                                                                <small
+                                                                    className="d-block text-muted mt-1"
+                                                                    style={{ maxWidth: 260 }}
+                                                                >
+                                                                    Certificate Request will be enabled upon successful completion
+                                                                    of the prescribed course duration.
+                                                                </small>
+                                                            </div>
+                                                        );
+                                                    })()}
+
+                                                    {!confirmedOnly && <button
                                                         type="button"
                                                         className="btn btn-sm btn-outline-danger"
                                                         onClick={() =>
@@ -1133,12 +1187,9 @@ const CenterStudents = () => {
                                                             deletingStudentId !==
                                                                 null
                                                         }
-                                                    >
-                                                        {deletingStudentId ===
-                                                        student.id
-                                                            ? "Deleting..."
-                                                            : "Delete"}
-                                                    </button>
+                                                        >
+                                                            {deletingStudentId === student.id ? "Deleting..." : "Delete"}
+                                                        </button>}
 
                                                 </td>
 

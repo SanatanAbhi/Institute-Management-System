@@ -37,7 +37,8 @@ export default function CenterAdmissions() {
         course_fee: "",
         discount: "0",
         paid_amount: "0",
-        remarks: ""
+        remarks: "",
+        student_declaration_accepted: false
     });
 
     const [editData, setEditData] = useState({
@@ -438,7 +439,8 @@ export default function CenterAdmissions() {
                     course_fee: courseFee,
                     discount: discount,
                     paid_amount: paidAmount,
-                    remarks: formData.remarks
+                    remarks: formData.remarks,
+                    student_declaration_accepted: formData.student_declaration_accepted
                 }
             );
 
@@ -729,7 +731,8 @@ export default function CenterAdmissions() {
             course_fee: "",
             discount: "0",
             paid_amount: "0",
-            remarks: ""
+            remarks: "",
+            student_declaration_accepted: false
         });
     }
 
@@ -2008,6 +2011,22 @@ export default function CenterAdmissions() {
 
                                         </div>
 
+
+                                        <div className="col-12">
+                                            <div className="form-check">
+                                                <input
+                                                    id="admissionDeclarationAccepted"
+                                                    type="checkbox"
+                                                    className="form-check-input"
+                                                    checked={Boolean(formData.student_declaration_accepted)}
+                                                    onChange={(event) => setFormData((previous) => ({ ...previous, student_declaration_accepted: event.target.checked }))}
+                                                    required
+                                                />
+                                                <label className="form-check-label" htmlFor="admissionDeclarationAccepted">
+                                                    I confirm the student declaration and agree to the admission terms. The Director's saved signature will be attached.
+                                                </label>
+                                            </div>
+                                        </div>
 
                                         {/* Remarks */}
 

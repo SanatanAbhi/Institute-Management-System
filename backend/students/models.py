@@ -76,6 +76,10 @@ class Student(models.Model):
         max_length=100
     )
 
+    qualification = models.CharField(max_length=150, blank=True, default="")
+    nationality = models.CharField(max_length=80, default="Indian")
+    photo = models.ImageField(upload_to="student_photos/", blank=True, null=True)
+
     mother_name = models.CharField(
         max_length=100,
         blank=True
