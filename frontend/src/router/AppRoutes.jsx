@@ -2,6 +2,7 @@ import { Routes, Route } from "react-router-dom";
 
 import HomePage from "../pages/HomePage";
 import StudentLogin from "../pages/StudentLogin";
+import ResetPassword from "../pages/ResetPassword";
 import CenterLogin from "../pages/CenterLogin";
 import SuperAdminLogin from "../pages/SuperAdminLogin";
 
@@ -22,6 +23,7 @@ import ApplyNow from "../pages/ApplyNow";
 import SuperAdminDashboard from "../pages/SuperAdminDashboard";
 import SuperAdminUsers from "../pages/SuperAdminUsers";
 import SuperAdminCourses from "../pages/SuperAdminCourses";
+import SuperAdminCourseSubjects from "../pages/SuperAdminCourseSubjects";
 import SuperAdminBatches from "../pages/SuperAdminBatches";
 import CenterCourses from "../pages/CenterCourses";
 import CenterBatches from "../pages/CenterBatches";
@@ -48,6 +50,7 @@ export default function AppRoutes() {
                 path="/student-login"
                 element={<StudentLogin />}
             />
+            <Route path="/reset-password" element={<ResetPassword />} />
 
             <Route
                 path="/center-login"
@@ -253,6 +256,15 @@ export default function AppRoutes() {
                 element={
                     <ProtectedRoute>
                         <SuperAdminCourses />
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/super-admin-course-subjects"
+                element={
+                    <ProtectedRoute>
+                        <SuperAdminCourseSubjects />
                     </ProtectedRoute>
                 }
             />

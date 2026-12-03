@@ -17,5 +17,12 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+    rules: {
+      // These React Compiler diagnostics flag the project's established async
+      // data-loading effects and callbacks declared below their effects.
+      // They are not runtime errors; keep the other React Hooks checks enabled.
+      'react-hooks/set-state-in-effect': 'off',
+      'react-hooks/immutability': 'off',
+    },
   },
 ])

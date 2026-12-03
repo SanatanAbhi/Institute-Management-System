@@ -98,7 +98,7 @@ class ExamSerializer(serializers.ModelSerializer):
                 "Only Center users can manage exams."
             )
 
-        center = getattr(user, "center", None)
+        center = getattr(user, "center_profile", None)
 
         if center is None:
             raise serializers.ValidationError(

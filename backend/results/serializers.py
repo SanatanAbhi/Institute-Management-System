@@ -170,7 +170,7 @@ class ResultSerializer(serializers.ModelSerializer):
 
         center = getattr(
             user,
-            "center",
+            "center_profile",
             None,
         )
 

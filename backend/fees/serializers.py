@@ -101,7 +101,7 @@ class CenterFeeCreateUpdateSerializer(serializers.ModelSerializer):
             )
 
         try:
-            center = request.user.center
+            center = request.user.center_profile
         except AttributeError:
             raise serializers.ValidationError(
                 "Your account is not linked to a center."
@@ -222,7 +222,7 @@ class CenterFeeCreateUpdateSerializer(serializers.ModelSerializer):
         admission = validated_data["admission"]
 
         try:
-            center = request.user.center
+            center = request.user.center_profile
         except AttributeError:
             raise serializers.ValidationError(
                 "Your account is not linked to a center."

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
 import SuperAdminLayout from "../router/SuperAdminLayout";
+import CourseSubjectsManager from "../components/CourseSubjectsManager";
 
 const emptyForm = { course_code: "", course_name: "", duration: "", fee: "", status: "ACTIVE" };
 
@@ -22,6 +23,7 @@ export default function SuperAdminCourses() {
     const [form, setForm] = useState({ ...emptyForm });
     const [saving, setSaving] = useState(false);
     const [search, setSearch] = useState("");
+    const [managingSubjects, setManagingSubjects] = useState(null);
 
     const loadCourses = useCallback(async () => {
         setLoading(true);
@@ -74,6 +76,7 @@ export default function SuperAdminCourses() {
     const visibleCourses = courses.filter((course) => `${course.course_code} ${course.course_name} ${course.duration}`.toLowerCase().includes(search.toLowerCase()));
 
     return <SuperAdminLayout active="courses">
+        {managingSubjects && <CourseSubjectsManager course={managingSubjects} onClose={() => setManagingSubjects(null)} />}
         <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
             <div><h3 className="fw-bold mb-1">Course Management</h3><p className="text-muted mb-0">Create and maintain the courses offered by your institute.</p></div>
             <button className="btn btn-success" onClick={openCreate}><i className="bi bi-plus-lg me-2" />Add Course</button>
@@ -93,7 +96,7 @@ export default function SuperAdminCourses() {
         </div></div>}
         <div className="card border-0 shadow-sm"><div className="card-body p-3 p-md-4">
             <div className="row g-3 align-items-end mb-3"><div className="col-md-6"><label className="form-label">Search courses</label><input className="form-control" placeholder="Code, course name or duration" value={search} onChange={(e) => setSearch(e.target.value)} /></div><div className="col-md-6 text-md-end"><span className="text-muted small">{visibleCourses.length} course(s)</span> <button className="btn btn-outline-secondary btn-sm ms-2" onClick={loadCourses}><i className="bi bi-arrow-clockwise me-1" />Refresh</button></div></div>
-            {loading ? <div className="text-center py-5"><div className="spinner-border text-success" role="status" /><div className="text-muted mt-2">Loading courses…</div></div> : visibleCourses.length === 0 ? <div className="text-center text-muted py-5">No courses found. Use Add Course to create one.</div> : <div className="table-responsive"><table className="table table-hover align-middle"><thead className="table-light"><tr><th>Code</th><th>Course</th><th>Duration</th><th>Fee</th><th>Status</th><th className="text-end">Actions</th></tr></thead><tbody>{visibleCourses.map((course) => <tr key={course.id}><td className="fw-semibold">{course.course_code}</td><td>{course.course_name}</td><td>{course.duration}</td><td>₹{Number(course.fee).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td><td><span className={`badge ${course.status === "ACTIVE" ? "text-bg-success" : "text-bg-secondary"}`}>{course.status}</span></td><td className="text-end text-nowrap"><button className="btn btn-sm btn-outline-primary me-2" onClick={() => openEdit(course)}><i className="bi bi-pencil me-1" />Edit</button><button className="btn btn-sm btn-outline-danger" onClick={() => deleteCourse(course)}><i className="bi bi-trash me-1" />Delete</button></td></tr>)}</tbody></table></div>}
+            {loading ? <div className="text-center py-5"><div className="spinner-border text-success" role="status" /><div className="text-muted mt-2">Loading courses…</div></div> : visibleCourses.length === 0 ? <div className="text-center text-muted py-5">No courses found. Use Add Course to create one.</div> : <div className="table-responsive"><table className="table table-hover align-middle"><thead className="table-light"><tr><th>Code</th><th>Course</th><th>Duration</th><th>Fee</th><th>Status</th><th>Subject Setup</th><th className="text-end">Actions</th></tr></thead><tbody>{visibleCourses.map((course) => <tr key={course.id}><td className="fw-semibold">{course.course_code}</td><td>{course.course_name}</td><td>{course.duration}</td><td>₹{Number(course.fee).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td><td><span className={`badge ${course.status === "ACTIVE" ? "text-bg-success" : "text-bg-secondary"}`}>{course.status}</span></td><td><button className="btn btn-sm btn-outline-success" onClick={() => setManagingSubjects(course)}>Manage Subjects</button></td><td className="text-end text-nowrap"><button className="btn btn-sm btn-outline-primary me-2" onClick={() => openEdit(course)}><i className="bi bi-pencil me-1" />Edit</button><button className="btn btn-sm btn-outline-danger" onClick={() => deleteCourse(course)}><i className="bi bi-trash me-1" />Delete</button></td></tr>)}</tbody></table></div>}
         </div></div>
     </SuperAdminLayout>;
 }

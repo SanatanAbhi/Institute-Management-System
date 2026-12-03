@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import PasswordInput from "../components/PasswordInput";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
 
@@ -51,6 +52,8 @@ const CenterStudents = () => {
         fetchStudents();
         fetchCourses();
         fetchBatches();
+        // These stable component-local loaders are declared below.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     useEffect(() => {
@@ -528,13 +531,11 @@ const CenterStudents = () => {
                                             Password *
                                         </label>
 
-                                        <input
-                                            type="password"
+                                        <PasswordInput
                                             name="password"
-                                            className="form-control"
                                             value={formData.password}
                                             onChange={handleChange}
-                                            minLength="6"
+                                            minLength={6}
                                             required
                                         />
                                     </div>

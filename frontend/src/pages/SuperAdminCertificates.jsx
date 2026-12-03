@@ -1,8 +1,8 @@
-/* eslint-disable react-hooks/set-state-in-effect */
 
 import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
 import SuperAdminLayout from "../router/SuperAdminLayout";
+import MarksheetAlignmentEditor from "../components/MarksheetAlignmentEditor";
 
 function errorText(error) {
     const data = error.response?.data;
@@ -55,6 +55,7 @@ export default function SuperAdminCertificates() {
     const [templates, setTemplates] = useState([]);
     const [typingCertificates, setTypingCertificates] = useState([]);
     const [selectedRequest, setSelectedRequest] = useState(null);
+    const [editingTemplate, setEditingTemplate] = useState(null);
 
     const [loading, setLoading] = useState(true);
     const [busyId, setBusyId] = useState(null);
@@ -66,6 +67,7 @@ export default function SuperAdminCertificates() {
     const [documentType, setDocumentType] = useState("CERTIFICATE");
     const [templateName, setTemplateName] = useState("");
     const [backgroundFile, setBackgroundFile] = useState(null);
+    const [layoutConfigText, setLayoutConfigText] = useState("{}");
     const [typingRegistration, setTypingRegistration] = useState("");
     const [typingNumber, setTypingNumber] = useState("");
     const [typingFile, setTypingFile] = useState(null);
@@ -111,16 +113,21 @@ export default function SuperAdminCertificates() {
 
     const handleVerifyPercentage = async (certificate) => {
         const submitted = Number(certificate.submitted_percentage);
-        const official = Number(certificate.official_percentage ?? certificate.result_percentage);
+        const officialValue = certificate.result_percentage;
+        const hasOfficialResult = officialValue !== null && officialValue !== undefined && Number.isFinite(Number(officialValue));
         let payload = { action: "VERIFY" };
-        if (submitted !== official) {
+
+        if (hasOfficialResult && submitted !== Number(officialValue)) {
             const notes = window.prompt(
-                `Submitted: ${submitted}%\nOfficial ASM Result: ${official}%\n\nEnter the evidence-based reason for correcting the verified value to the official result:`
+                `Center submitted: ${submitted}%\nOfficial exam result: ${Number(officialValue)}%\n\nEnter the evidence-based reason for correcting the verified percentage to the official result:`
             );
             if (!notes || !notes.trim()) return;
             payload = { action: "CORRECT", notes: notes.trim() };
-        } else if (!window.confirm(`The submitted percentage (${submitted}%) matches the official result. Mark it VERIFIED?`)) {
-            return;
+        } else {
+            const message = hasOfficialResult
+                ? `The submitted percentage (${submitted}%) matches the official result. Verify this request?`
+                : `No official exam result is linked. Verify the submitted percentage (${submitted}%) using the saved subject-wise marks and minimum marks?`;
+            if (!window.confirm(message)) return;
         }
 
         setBusyId(certificate.id);
@@ -231,6 +238,17 @@ export default function SuperAdminCertificates() {
             return;
         }
 
+        let layoutConfig;
+        try {
+            layoutConfig = JSON.parse(layoutConfigText || "{}");
+            if (!layoutConfig || Array.isArray(layoutConfig) || typeof layoutConfig !== "object") {
+                throw new Error("Layout configuration must be a JSON object.");
+            }
+        } catch (parseError) {
+            setError(`Invalid layout configuration: ${parseError.message}`);
+            return;
+        }
+
         setTemplateBusy(true);
         setError("");
         setMessage("");
@@ -241,6 +259,7 @@ export default function SuperAdminCertificates() {
             formData.append("name", templateName.trim());
             formData.append("document_type", documentType);
             formData.append("background_file", backgroundFile);
+            formData.append("layout_config", JSON.stringify(layoutConfig));
 
             await api.post(
                 "/certificates/admin/templates/",
@@ -249,6 +268,7 @@ export default function SuperAdminCertificates() {
 
             setTemplateName("");
             setBackgroundFile(null);
+            setLayoutConfigText("{}");
             event.target.reset();
 
             setMessage(
@@ -438,6 +458,18 @@ export default function SuperAdminCertificates() {
                                     />
                                 </div>
 
+                                <div className="col-12">
+                                    <label className="form-label">Optional Layout Configuration (JSON)</label>
+                                    <textarea
+                                        className="form-control font-monospace"
+                                        rows="3"
+                                        value={layoutConfigText}
+                                        onChange={(e) => setLayoutConfigText(e.target.value)}
+                                        placeholder='{"student_name":{"x":300,"y":390,"font_size":20,"align":"center"}}'
+                                    />
+                                    <div className="form-text">Leave as {'{}'} to use the default layout. Coordinates are PDF points measured from the bottom-left corner. Use this to align text with your uploaded background.</div>
+                                </div>
+
                                 <div className="col-md-2">
                                     <button
                                         type="submit"
@@ -508,7 +540,10 @@ export default function SuperAdminCertificates() {
                                                     </span>
                                                 )}
                                             </td>
-                                            <td>
+                                            <td className="d-flex gap-2">
+                                                <button className="btn btn-sm btn-outline-primary" onClick={() => setEditingTemplate(template)}>
+                                                    <i className="bi bi-arrows-move me-1"></i>Edit Layout
+                                                </button>
                                                 {!template.is_active && (
                                                     <button
                                                         className="btn btn-sm btn-outline-primary"
@@ -651,12 +686,14 @@ export default function SuperAdminCertificates() {
                             <div className="d-flex justify-content-between align-items-center mb-3"><div><h2 className="h5 fw-bold mb-1">Certificate Request Review</h2><div className="small text-secondary">Request #{selectedRequest.id}</div></div><button className="btn-close" onClick={() => setSelectedRequest(null)} /></div>
                             <div className="row g-3">
                                 {[ ["Student Name", selectedRequest.student_name], ["Father's Name", selectedRequest.father_name || "—"], ["Registration Number", selectedRequest.student_registration_number], ["Center", selectedRequest.center_name], ["Course", selectedRequest.course_name], ["Completion Date", selectedRequest.completion_date], ["Center Submitted Percentage", `${selectedRequest.submitted_percentage ?? "—"}%`], ["Official Exam Percentage", `${selectedRequest.official_percentage ?? selectedRequest.result_percentage ?? "—"}%`], ["Official Result", selectedRequest.result_status || "—"], ["Exam Grade", selectedRequest.result_grade || "—"], ["Declaration Accepted", selectedRequest.declaration_accepted ? "Yes" : "No"], ["Verification Status", selectedRequest.verification_status], ["Request Status", selectedRequest.status], ["Rejection Reason", selectedRequest.rejection_reason || "—"] ].map(([label, value]) => <div className="col-md-6" key={label}><div className="small text-secondary">{label}</div><div className="fw-semibold">{value ?? "—"}</div></div>)}
+                                <div className="col-12 mt-3"><h3 className="h6 fw-bold">Course-wise Subject Marks</h3><div className="table-responsive"><table className="table table-sm table-bordered"><thead className="table-light"><tr><th>Subject</th><th>Maximum</th><th>Minimum</th><th>Obtained</th><th>Status</th></tr></thead><tbody>{(selectedRequest.subject_marks_details || []).map((row) => <tr key={row.id}><td>{row.subject_name}</td><td>{row.maximum_marks}</td><td>{row.minimum_marks}</td><td>{row.obtained_marks}</td><td><span className={`badge ${Number(row.obtained_marks) >= Number(row.minimum_marks) ? "text-bg-success" : "text-bg-danger"}`}>{Number(row.obtained_marks) >= Number(row.minimum_marks) ? "Pass" : "Fail"}</span></td></tr>)}{!(selectedRequest.subject_marks_details || []).length && <tr><td colSpan="5" className="text-center text-secondary">No subject-wise marks were submitted.</td></tr>}</tbody></table></div></div>
                             </div>
                             <div className="text-end mt-4"><button className="btn btn-secondary" onClick={() => setSelectedRequest(null)}>Close</button></div>
                         </div>
                     </div>
                 )}
             </div>
+            {editingTemplate && <MarksheetAlignmentEditor template={editingTemplate} onClose={() => setEditingTemplate(null)} onSaved={loadData} />}
         </SuperAdminLayout>
     );
 }

@@ -22,7 +22,7 @@ class CenterAttendanceListCreateAPIView(generics.ListCreateAPIView):
                 "Only Center users can access attendance."
             )
 
-        center = getattr(user, "center", None)
+        center = getattr(user, "center_profile", None)
 
         if center is None:
             raise PermissionDenied(
@@ -103,7 +103,7 @@ class CenterAttendanceDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
                 "Only Center users can manage attendance."
             )
 
-        center = getattr(user, "center", None)
+        center = getattr(user, "center_profile", None)
 
         if center is None:
             raise PermissionDenied(

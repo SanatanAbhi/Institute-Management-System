@@ -1,7 +1,6 @@
 
 import { useEffect, useState } from "react";
 import api from "../services/api";
-import CenterCard from "../components/CenterCard";
 import logo from "../assets/logo/ACHARYA_SKILLS_MISISON_LOGO.png";
 import "../styles/public-centers.css";
 

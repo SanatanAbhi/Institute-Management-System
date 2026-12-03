@@ -23,7 +23,7 @@ class CenterExamListCreateAPIView(generics.ListCreateAPIView):
                 "Only Center users can access exams."
             )
 
-        center = getattr(user, "center", None)
+        center = getattr(user, "center_profile", None)
 
         if center is None:
             raise PermissionDenied(
@@ -92,7 +92,7 @@ class CenterExamDetailAPIView(
                 "Only Center users can manage exams."
             )
 
-        center = getattr(user, "center", None)
+        center = getattr(user, "center_profile", None)
 
         if center is None:
             raise PermissionDenied(

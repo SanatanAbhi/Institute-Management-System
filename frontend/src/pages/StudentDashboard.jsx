@@ -21,7 +21,6 @@ export default function StudentDashboard() {
     const [fees, setFees] = useState(null);
     const [paymentHistory, setPaymentHistory] = useState([]);
     const [marksheet, setMarksheet] = useState(null);
-    const [subjects, setSubjects] = useState([]);
     const [certificate, setCertificate] = useState(null);
     const [selectedTemplate, setSelectedTemplate] = useState("A");
 
@@ -189,7 +188,6 @@ export default function StudentDashboard() {
         api.get("/students/marksheet/")
             .then((response) => {
                 setMarksheet(response.data);
-                setSubjects(response.data.subjects);
             })
             .catch((error) => {
                 console.log(error);

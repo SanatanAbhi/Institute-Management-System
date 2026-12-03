@@ -25,7 +25,7 @@ function getExpectedRole(path) {
     }
 
     if (path.startsWith("/center")) {
-        return ["CENTER", "SUPER_ADMIN"];
+        return "CENTER";
     }
 
     return null;
@@ -93,7 +93,7 @@ export default function ProtectedRoute({ children }) {
                     setUserRole(response.data.role);
                     setStatus("verified");
                 }
-            } catch (err) {
+            } catch {
                 if (active) {
                     setError(
                         "Unable to verify your account. Check the backend connection and try again."

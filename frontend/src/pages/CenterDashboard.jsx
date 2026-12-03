@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
+import CenterSidebar from "../components/CenterSidebar";
 
 // =====================================================
 // CONSTANTS
@@ -44,75 +45,42 @@ const MENU_ITEMS = [
     { id: "certificates", label: "Certificates", icon: "bi-award" },
 ];
 
-const STATS = [
+const STAT_CONFIG = [
     {
+        key: "total_students",
         title: "Total Students",
-        value: "120",
         icon: "bi-people-fill",
         iconColor: "#2563EB",
         iconBackground: "#DBEAFE",
-        description: "Registered students",
+        description: "Registered at this center",
     },
     {
+        key: "active_courses",
         title: "Active Courses",
-        value: "8",
         icon: "bi-book-fill",
         iconColor: "#16A34A",
         iconBackground: "#DCFCE7",
-        description: "Currently running",
+        description: "Available in ASM course catalogue",
     },
     {
+        key: "active_batches",
         title: "Active Batches",
-        value: "12",
         icon: "bi-collection-fill",
         iconColor: "#9333EA",
         iconBackground: "#F3E8FF",
-        description: "Running batches",
+        description: "Currently running batches",
     },
     {
+        key: "pending_fees",
         title: "Pending Fees",
-        value: "₹45,000",
         icon: "bi-currency-rupee",
         iconColor: "#EA580C",
         iconBackground: "#FFEDD5",
-        description: "To be collected",
+        description: "Outstanding admission balance",
+        currency: true,
     },
 ];
 
-const ACTIVITIES = [
-    {
-        icon: "bi-person-plus-fill",
-        title: "New student registered",
-        description: "Rahul Kumar joined Python Full Stack",
-        time: "10 minutes ago",
-        iconColor: "#2563EB",
-        background: "#DBEAFE",
-    },
-    {
-        icon: "bi-cash-stack",
-        title: "Fee payment received",
-        description: "₹10,000 received from Priya Sharma",
-        time: "1 hour ago",
-        iconColor: "#16A34A",
-        background: "#DCFCE7",
-    },
-    {
-        icon: "bi-collection-fill",
-        title: "New batch created",
-        description: "Python Full Stack - Batch 12",
-        time: "3 hours ago",
-        iconColor: "#9333EA",
-        background: "#F3E8FF",
-    },
-    {
-        icon: "bi-calendar-check-fill",
-        title: "Attendance updated",
-        description: "Python Full Stack attendance marked",
-        time: "Today",
-        iconColor: "#EA580C",
-        background: "#FFEDD5",
-    },
-];
 
 const QUICK_ACTIONS = [
     { title: "New Admission", icon: "bi-person-plus", color: "#2563EB", background: "#DBEAFE", path: "/center-new-admission" },
@@ -134,8 +102,39 @@ export default function CenterDashboard() {
 
     const [activeSection, setActiveSection] = useState("dashboard");
     const [walletBalance, setWalletBalance] = useState(null);
+    const [dashboardSummary, setDashboardSummary] = useState(null);
+    const [summaryLoading, setSummaryLoading] = useState(true);
+    const [summaryError, setSummaryError] = useState("");
     const [walletLoading, setWalletLoading] = useState(true);
     const [walletError, setWalletError] = useState("");
+    const [recentActivities, setRecentActivities] = useState([]);
+    const [activitiesLoading, setActivitiesLoading] = useState(true);
+    const [activitiesError, setActivitiesError] = useState("");
+    const [showAllActivities, setShowAllActivities] = useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        async function loadDashboardSummary() {
+            try {
+                setSummaryLoading(true);
+                setSummaryError("");
+                const response = await api.get("/centers/dashboard/summary/");
+                if (!cancelled) setDashboardSummary(response.data);
+            } catch (error) {
+                if (!cancelled) {
+                    setSummaryError(error.response?.data?.detail || "Unable to load dashboard statistics.");
+                }
+            } finally {
+                if (!cancelled) setSummaryLoading(false);
+            }
+        }
+
+        loadDashboardSummary();
+        return () => { cancelled = true; };
+    }, []);
 
     // -------------------------------------------------
     // WALLET
@@ -185,6 +184,30 @@ export default function CenterDashboard() {
         };
     }, []);
 
+    useEffect(() => {
+        let cancelled = false;
+        async function loadRecentActivities() {
+            try {
+                setActivitiesLoading(true);
+                const response = await api.get("/centers/dashboard/recent-activity/");
+                if (!cancelled) setRecentActivities(Array.isArray(response.data.activities) ? response.data.activities : []);
+            } catch (error) {
+                if (!cancelled) setActivitiesError(error.response?.data?.detail || "Unable to load recent activities.");
+            } finally {
+                if (!cancelled) setActivitiesLoading(false);
+            }
+        }
+        loadRecentActivities();
+        return () => { cancelled = true; };
+    }, []);
+
+    function formatActivityTime(value) {
+        if (!value) return "";
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return "";
+        return date.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+
     const formattedWalletBalance =
         walletBalance !== null && walletBalance !== undefined
             ? `₹${Number(walletBalance).toLocaleString("en-IN", {
@@ -225,134 +248,47 @@ export default function CenterDashboard() {
         return <i className={`bi ${icon} ${className}`.trim()} />;
     }
 
-    function renderNavigationItem(item) {
-        const isActive = activeSection === item.id;
-
-        return (
-            <button
-                key={item.id}
-                type="button"
-                className="btn w-100 text-start mb-1"
-                onClick={() => handleNavigation(item.id)}
-                style={{
-                    backgroundColor: isActive
-                        ? COLORS.lightGreen
-                        : "transparent",
-                    color: isActive ? COLORS.green : "#4B5563",
-                    border: isActive
-                        ? `1px solid ${COLORS.greenBorder}`
-                        : "1px solid transparent",
-                    borderRadius: "10px",
-                    padding: "10px 14px",
-                }}
-            >
-                {renderIcon(item.icon, "me-3")}
-
-                <span className="fw-medium">{item.label}</span>
-            </button>
-        );
-    }
 
     // =================================================
     // RENDER
     // =================================================
 
     return (
-        <div
-            className="min-vh-100"
-            style={{ backgroundColor: COLORS.background }}
-        >
-            {/* =========================================
-                DESKTOP SIDEBAR
-            ========================================= */}
+        <div className={`center-dashboard-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+            <CenterSidebar
+                centerName={dashboardSummary?.center_name || ""}
+                centerCode={dashboardSummary?.center_code || ""}
+                collapsed={sidebarCollapsed}
+                onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+                mobileOpen={mobileDrawerOpen}
+                onCloseMobile={() => setMobileDrawerOpen(false)}
+                onLogout={handleLogout}
+                onSelectSection={(sectionId) => setActiveSection(sectionId)}
+            />
 
-            <aside
-                className="d-none d-lg-flex flex-column position-fixed top-0 start-0 h-100"
-                style={{
-                    width: "260px",
-                    backgroundColor: COLORS.white,
-                    borderRight: `1px solid ${COLORS.border}`,
-                    zIndex: 1000,
-                }}
-            >
-                {/* Logo */}
-
-                <div
-                    className="px-4 py-4"
-                    style={{
-                        borderBottom: `1px solid ${COLORS.border}`,
-                    }}
-                >
-                    <div className="d-flex align-items-center">
-                        <div
-                            className="d-flex align-items-center justify-content-center rounded-3 me-3"
-                            style={{
-                                width: "45px",
-                                height: "45px",
-                                backgroundColor: COLORS.greenBorder,
-                            }}
+            <main className="p-3 p-lg-4 center-dashboard-main">
+                <div className="center-mobile-topbar d-lg-none">
+                    <div className="d-flex align-items-center gap-2 min-width-0">
+                        <button
+                            type="button"
+                            className="center-mobile-hamburger"
+                            onClick={() => setMobileDrawerOpen(true)}
+                            aria-label="Open sidebar menu"
                         >
-                            {renderIcon(
-                                "bi-building",
-                                "fs-4"
-                            ) && (
-                                <i
-                                    className="bi bi-building fs-4"
-                                    style={{ color: COLORS.green }}
-                                />
+                            <i className="bi bi-list" aria-hidden="true" />
+                        </button>
+                        <div className="min-width-0">
+                            <div className="fw-bold text-truncate" style={{ fontSize: "0.95rem" }}>
+                                {dashboardSummary?.center_name || "Center Dashboard"}
+                            </div>
+                            {dashboardSummary?.center_code && (
+                                <small className="text-truncate d-block" style={{ color: "#94A3B8" }}>
+                                    Code: {dashboardSummary.center_code}
+                                </small>
                             )}
                         </div>
-
-                        <div>
-                            <h5 className="fw-bold mb-0" style={{ color: COLORS.text }}>
-                                ASM
-                            </h5>
-                            <small className="text-muted">Center Portal</small>
-                        </div>
                     </div>
                 </div>
-
-                {/* Navigation */}
-
-                <div className="p-3 flex-grow-1">
-                    <small
-                        className="text-uppercase fw-semibold px-3"
-                        style={{ color: "#9CA3AF", fontSize: "11px" }}
-                    >
-                        Main Menu
-                    </small>
-
-                    <div className="mt-2">
-                        {MENU_ITEMS.map(renderNavigationItem)}
-                    </div>
-                </div>
-
-                {/* Logout */}
-
-                <div
-                    className="p-3"
-                    style={{ borderTop: `1px solid ${COLORS.border}` }}
-                >
-                    <button
-                        type="button"
-                        className="btn btn-light w-100 text-start text-danger"
-                        onClick={handleLogout}
-                    >
-                        {renderIcon("bi-box-arrow-right", "me-3")}
-                        Logout
-                    </button>
-                </div>
-            </aside>
-
-            {/* =========================================
-                MAIN CONTENT
-            ========================================= */}
-
-            <main
-                className="p-3 p-lg-4"
-                style={{ marginLeft: "260px" }}
-            >
-                {/* Header */}
 
                 <header className="d-flex justify-content-between align-items-center mb-4">
                     <div>
@@ -547,7 +483,7 @@ export default function CenterDashboard() {
                                 className="fw-bold mb-2"
                                 style={{ color: COLORS.text }}
                             >
-                                Welcome to your Center Dashboard 👋
+                                Welcome{dashboardSummary?.center_name ? `, ${dashboardSummary.center_name}` : ""} 👋
                             </h2>
 
                             <p
@@ -585,7 +521,7 @@ export default function CenterDashboard() {
                 ===================================== */}
 
                 <section className="row g-4 mb-4">
-                    {STATS.map((stat) => (
+                    {STAT_CONFIG.map((stat) => (
                         <div
                             className="col-sm-6 col-xl-3"
                             key={stat.title}
@@ -605,7 +541,13 @@ export default function CenterDashboard() {
                                                 className="fw-bold mb-1"
                                                 style={{ color: COLORS.text }}
                                             >
-                                                {stat.value}
+                                                {summaryLoading
+                                                    ? "—"
+                                                    : summaryError
+                                                        ? "—"
+                                                        : stat.currency
+                                                            ? `₹${Number(dashboardSummary?.[stat.key] || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+                                                            : Number(dashboardSummary?.[stat.key] || 0).toLocaleString("en-IN")}
                                             </h3>
 
                                             <small className="text-muted">
@@ -631,6 +573,7 @@ export default function CenterDashboard() {
                         </div>
                     ))}
                 </section>
+                {summaryError && <div className="alert alert-warning py-2 mb-4">{summaryError}</div>}
 
                 {/* =====================================
                     RECENT ACTIVITIES AND QUICK ACTIONS
@@ -652,21 +595,26 @@ export default function CenterDashboard() {
                                         </h5>
 
                                         <small className="text-muted">
-                                            Latest activities from your center
+                                            Live activity from students, admissions, fees, batches, attendance, exams, results and certificates
                                         </small>
                                     </div>
 
                                     <button
                                         type="button"
                                         className="btn btn-sm btn-light"
+                                        onClick={() => setShowAllActivities(value => !value)}
+                                        disabled={activitiesLoading || recentActivities.length === 0}
                                     >
-                                        View All
+                                        {showAllActivities ? "Show Less" : "View All"}
                                     </button>
                                 </div>
 
-                                {ACTIVITIES.map((activity) => (
+                                {activitiesLoading && <div className="text-muted py-3"><span className="spinner-border spinner-border-sm me-2" />Loading recent activities...</div>}
+                                {activitiesError && <div className="alert alert-warning py-2">{activitiesError}</div>}
+                                {!activitiesLoading && !activitiesError && recentActivities.length === 0 && <p className="text-muted mb-0">No activity has been recorded yet.</p>}
+                                {(showAllActivities ? recentActivities : recentActivities.slice(0, 6)).map((activity) => (
                                     <div
-                                        key={activity.title}
+                                        key={activity.id}
                                         className="d-flex align-items-center mb-4"
                                     >
                                         <div
@@ -702,7 +650,7 @@ export default function CenterDashboard() {
                                             className="text-muted ms-2"
                                             style={{ whiteSpace: "nowrap" }}
                                         >
-                                            {activity.time}
+                                            {formatActivityTime(activity.timestamp)}
                                         </small>
                                     </div>
                                 ))}
@@ -793,7 +741,7 @@ export default function CenterDashboard() {
 
             <nav
                 className="d-lg-none fixed-bottom bg-white border-top shadow-sm"
-                style={{ zIndex: 1000 }}
+                style={{ zIndex: 1030 }}
             >
                 <div className="d-flex justify-content-around py-2">
                     {MENU_ITEMS.slice(0, 5).map((item) => (
@@ -801,7 +749,10 @@ export default function CenterDashboard() {
                             key={item.id}
                             type="button"
                             className="btn border-0 d-flex flex-column align-items-center"
-                            onClick={() => handleNavigation(item.id)}
+                            onClick={() => {
+                                setMobileDrawerOpen(false);
+                                handleNavigation(item.id);
+                            }}
                             style={{
                                 color:
                                     activeSection === item.id

@@ -292,6 +292,12 @@ export default function SuperAdminLogin() {
                                         </div>
                                     </div>
 
+                                    <div className="text-end mb-3">
+                                        <Link to="/reset-password" className="text-decoration-none" style={{ color: "#2563EB" }}>
+                                            Forgot Password?
+                                        </Link>
+                                    </div>
+
                                     <button
                                         type="submit"
                                         className="btn w-100 fw-semibold py-2"

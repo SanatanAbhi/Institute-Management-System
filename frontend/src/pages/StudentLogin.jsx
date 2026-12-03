@@ -14,7 +14,8 @@ export default function StudentLogin() {
 
     const navigate = useNavigate();
 
-    function handleLogin() {
+    function handleLogin(event) {
+        event.preventDefault();
 
         setError("");
 
@@ -132,7 +133,7 @@ export default function StudentLogin() {
                                 )
                             }
 
-                            <form>
+                            <form onSubmit={handleLogin}>
 
                                 {/* Username */}
 
@@ -223,21 +224,17 @@ export default function StudentLogin() {
 
                                     </div>
 
-                                    <a
-                                        href="#"
-                                        className="text-decoration-none"
-                                    >
+                                    <Link to="/reset-password" className="text-decoration-none">
                                         Forgot Password?
-                                    </a>
+                                    </Link>
 
                                 </div>
 
                                 {/* Login Button */}
 
                                 <button
-                                    type="button"
+                                    type="submit"
                                     className="btn btn-warning w-100 fw-bold py-2"
-                                    onClick={handleLogin}
                                 >
                                     Login
                                 </button>

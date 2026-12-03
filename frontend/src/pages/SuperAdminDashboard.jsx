@@ -212,6 +212,11 @@ export default function SuperAdminDashboard() {
     const [recentUsers, setRecentUsers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState("");
+    const [showFeeRecords, setShowFeeRecords] = useState(false);
+    const [feeRecords, setFeeRecords] = useState([]);
+    const [feeRecordsLoading, setFeeRecordsLoading] = useState(false);
+    const [feeRecordsError, setFeeRecordsError] = useState("");
+    const [feeRecordsTotal, setFeeRecordsTotal] = useState(null);
 
     // =================================================
     // LOAD DASHBOARD DATA
@@ -309,6 +314,21 @@ export default function SuperAdminDashboard() {
             cancelled = true;
         };
     }, []);
+
+    async function openFeeRecords() {
+        setShowFeeRecords(true);
+        setFeeRecordsLoading(true);
+        setFeeRecordsError("");
+        try {
+            const response = await api.get("/accounts/fee-records/");
+            setFeeRecords(Array.isArray(response.data.records) ? response.data.records : []);
+            setFeeRecordsTotal(response.data.total_fee_collected ?? 0);
+        } catch (error) {
+            setFeeRecordsError(error.response?.data?.detail || "Unable to load fee collection records.");
+        } finally {
+            setFeeRecordsLoading(false);
+        }
+    }
 
     // =================================================
     // REUSABLE METRIC DISPLAY
@@ -454,8 +474,13 @@ export default function SuperAdminDashboard() {
 
             {/* FINANCIAL OVERVIEW */}
 
-            <div className="card border-0 shadow-sm mb-4"
-                style={{ borderRadius: "16px" }}
+            <div
+                className="card border-0 shadow-sm mb-4"
+                role="button"
+                tabIndex={0}
+                onClick={openFeeRecords}
+                onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") openFeeRecords(); }}
+                style={{ borderRadius: "16px", cursor: "pointer" }}
             >
                 <div className="card-body p-4">
 
@@ -473,7 +498,7 @@ export default function SuperAdminDashboard() {
                             </div>
 
                             <small className="text-muted">
-                                From successful payment records
+                                From successful payment records · Click to view payment details
                             </small>
                         </div>
 
@@ -779,6 +804,45 @@ export default function SuperAdminDashboard() {
 
                 </div>
             </div>
+
+            {showFeeRecords && (
+                <div
+                    role="presentation"
+                    onClick={(event) => { if (event.target === event.currentTarget) setShowFeeRecords(false); }}
+                    style={{ position: "fixed", inset: 0, zIndex: 2000, background: "rgba(15, 23, 42, 0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
+                >
+                    <div className="bg-white rounded-4 shadow-lg w-100" style={{ maxWidth: 1050, maxHeight: "88vh", overflow: "hidden" }}>
+                        <div className="d-flex justify-content-between align-items-center p-4 border-bottom">
+                            <div>
+                                <h5 className="fw-bold mb-1">Successful Fee Payments</h5>
+                                <div className="text-muted small">Total collected: <strong className="text-success">{formatCurrency(feeRecordsTotal ?? metrics.total_fee_collected)}</strong> · {feeRecords.length} records shown (latest 500)</div>
+                            </div>
+                            <button type="button" className="btn-close" aria-label="Close" onClick={() => setShowFeeRecords(false)} />
+                        </div>
+                        <div className="p-3 p-md-4" style={{ overflowY: "auto", maxHeight: "calc(88vh - 90px)" }}>
+                            {feeRecordsLoading && <div className="text-center py-5 text-muted"><span className="spinner-border spinner-border-sm me-2" />Loading payment records...</div>}
+                            {feeRecordsError && <div className="alert alert-danger">{feeRecordsError}</div>}
+                            {!feeRecordsLoading && !feeRecordsError && feeRecords.length === 0 && <div className="text-center text-muted py-5">No successful fee payments found.</div>}
+                            {!feeRecordsLoading && feeRecords.length > 0 && (
+                                <div className="table-responsive">
+                                    <table className="table table-hover align-middle">
+                                        <thead className="table-light"><tr><th>Receipt</th><th>Student</th><th>Center</th><th>Course</th><th>Date</th><th>Mode</th><th className="text-end">Amount</th></tr></thead>
+                                        <tbody>{feeRecords.map((fee) => (
+                                            <tr key={fee.id}>
+                                                <td className="small">{fee.receipt_number || `#${fee.id}`}</td>
+                                                <td><div className="fw-semibold">{fee.student_name || "—"}</div><small className="text-muted">{fee.registration_number}</small></td>
+                                                <td>{fee.center_name || "—"}</td><td>{fee.course_name || "—"}</td>
+                                                <td>{formatDate(fee.payment_date)}</td><td>{fee.payment_mode || "—"}</td>
+                                                <td className="text-end fw-semibold text-success">{formatCurrency(fee.amount)}</td>
+                                            </tr>
+                                        ))}</tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* FOOTER */}
 

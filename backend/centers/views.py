@@ -5,6 +5,7 @@
 # ============================================================
 
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from rest_framework import status
@@ -758,3 +759,278 @@ class AdminFinancialConfigurationAPIView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class CenterDashboardSummaryAPIView(APIView):
+    """Return live, center-scoped figures for the Center Dashboard."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if getattr(request.user, "role", None) != "CENTER":
+            return Response(
+                {"detail": "Only center accounts can view this dashboard."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        center = getattr(request.user, "center_profile", None)
+        if not center:
+            return Response(
+                {"detail": "Your account is not linked to a center."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        from decimal import Decimal
+        from students.models import Student
+        from admissions.models import Admission
+        from batches.models import Batch
+        from courses.models import Course
+        from certificates.models import Certificate
+
+        total_students = Student.objects.filter(center=center).count()
+        confirmed_students = (
+            Admission.objects.filter(center=center, status="CONFIRMED")
+            .values("student_id")
+            .distinct()
+            .count()
+        )
+        active_courses = Course.objects.filter(status="ACTIVE").count()
+
+        batch_qs = Batch.objects.filter(center=center)
+        active_batches = batch_qs.filter(status="ACTIVE").count()
+        total_batches = batch_qs.filter(status__in=["ACTIVE", "UPCOMING"]).count()
+
+        cert_qs = Certificate.objects.filter(center=center)
+        pending_certificates = cert_qs.filter(status=Certificate.PENDING).count()
+        issued_certificates = cert_qs.filter(status=Certificate.ISSUED).count()
+
+        raw_pending_fees = (
+            Admission.objects.filter(center=center)
+            .exclude(status="CANCELLED")
+            .aggregate(total=Sum("pending_amount"))["total"]
+        )
+        pending_fees = (
+            raw_pending_fees if raw_pending_fees is not None else Decimal("0.00")
+        ).quantize(Decimal("0.01"))
+
+        wallet = CenterWallet.objects.filter(center=center).first()
+        wallet_balance = (
+            wallet.balance if wallet is not None else Decimal("0.00")
+        ).quantize(Decimal("0.01"))
+        minimum_balance_required = Decimal("500.00")
+        admission_eligible = wallet_balance >= minimum_balance_required
+
+        return Response({
+            "center_id": center.id,
+            "center_name": center.center_name,
+            "center_code": center.center_code,
+            "total_students": total_students,
+            "confirmed_students": confirmed_students,
+            "active_courses": active_courses,
+            "active_batches": active_batches,
+            "total_batches": total_batches,
+            "pending_certificates": pending_certificates,
+            "issued_certificates": issued_certificates,
+            "pending_fees": str(pending_fees),
+            "wallet_balance": str(wallet_balance),
+            "minimum_admission_balance": str(minimum_balance_required),
+            "admission_eligible": admission_eligible,
+        })
+
+
+class CenterRecentActivityAPIView(APIView):
+    """Return bounded, center-scoped recent activity records without duplicates."""
+    permission_classes = [IsAuthenticated]
+
+    PER_MODEL_LIMIT = 20
+    RESPONSE_LIMIT = 30
+
+    @staticmethod
+    def _format_student_name(student):
+        if not student:
+            return "Student"
+        full_name = " ".join(
+            part.strip()
+            for part in (
+                getattr(student, "first_name", "") or "",
+                getattr(student, "last_name", "") or "",
+            )
+            if part and part.strip()
+        )
+        return full_name or getattr(student, "registration_number", "") or "Student"
+
+    @staticmethod
+    def _format_course_name(course):
+        if not course:
+            return "Course"
+        return (getattr(course, "course_name", "") or "").strip() or getattr(course, "course_code", "") or "Course"
+
+    def get(self, request):
+        if getattr(request.user, "role", None) != "CENTER":
+            return Response(
+                {"detail": "Only center accounts can view center activity."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        center = getattr(request.user, "center_profile", None)
+        if not center:
+            return Response(
+                {"detail": "Your account is not linked to a center."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        from students.models import Student
+        from admissions.models import Admission
+        from fees.models import Fee
+        from batches.models import Batch
+        from attendance.models import Attendance
+        from exams.models import Exam
+        from results.models import Result
+        from certificates.models import Certificate
+
+        limit = self.PER_MODEL_LIMIT
+        activities = []
+        seen_ids = set()
+
+        def append_activity(activity_id, title, description, timestamp, icon, color, bg):
+            if not timestamp or activity_id in seen_ids:
+                return
+            seen_ids.add(activity_id)
+            activities.append({
+                "id": activity_id,
+                "title": title,
+                "description": description,
+                "timestamp": timestamp.isoformat(),
+                "icon": icon,
+                "iconColor": color,
+                "background": bg,
+            })
+
+        for obj in (
+            Student.objects.filter(center=center)
+            .select_related("course")
+            .order_by("-created_at", "-pk")[:limit]
+        ):
+            append_activity(
+                f"student-{obj.pk}",
+                "New student registered",
+                f"{self._format_student_name(obj)} · {self._format_course_name(obj.course)}",
+                obj.created_at,
+                "bi-person-plus-fill",
+                "#2563EB",
+                "#DBEAFE",
+            )
+
+        for obj in (
+            Admission.objects.filter(center=center)
+            .select_related("student", "course")
+            .order_by("-created_at", "-pk")[:limit]
+        ):
+            append_activity(
+                f"admission-{obj.pk}",
+                "Admission created",
+                f"{self._format_student_name(obj.student)} · {self._format_course_name(obj.course)} · {obj.status}",
+                obj.created_at,
+                "bi-file-earmark-plus",
+                "#0891B2",
+                "#CFFAFE",
+            )
+
+        for obj in (
+            Fee.objects.filter(center=center)
+            .select_related("student")
+            .order_by("-created_at", "-pk")[:limit]
+        ):
+            append_activity(
+                f"fee-{obj.pk}",
+                "Fee payment recorded",
+                f"₹{obj.amount} from {self._format_student_name(obj.student)} · {obj.payment_status}",
+                obj.created_at,
+                "bi-cash-stack",
+                "#16A34A",
+                "#DCFCE7",
+            )
+
+        for obj in (
+            Batch.objects.filter(center=center)
+            .select_related("course")
+            .order_by("-created_at", "-pk")[:limit]
+        ):
+            batch_label = (obj.batch_name or "").strip() or (obj.batch_code or "Batch")
+            append_activity(
+                f"batch-{obj.pk}",
+                "Batch created",
+                f"{batch_label} · {self._format_course_name(obj.course)}",
+                obj.created_at,
+                "bi-collection-fill",
+                "#9333EA",
+                "#F3E8FF",
+            )
+
+        for obj in (
+            Attendance.objects.filter(center=center)
+            .select_related("student", "batch")
+            .order_by("-created_at", "-pk")[:limit]
+        ):
+            batch_label = (getattr(obj.batch, "batch_name", "") or "").strip() or "Batch"
+            append_activity(
+                f"attendance-{obj.pk}",
+                "Attendance updated",
+                f"{self._format_student_name(obj.student)} · {batch_label} · {obj.status}",
+                obj.created_at,
+                "bi-calendar-check-fill",
+                "#EA580C",
+                "#FFEDD5",
+            )
+
+        for obj in (
+            Exam.objects.filter(center=center)
+            .select_related("batch")
+            .order_by("-created_at", "-pk")[:limit]
+        ):
+            exam_title = (obj.title or "").strip() or "Exam"
+            batch_label = (getattr(obj.batch, "batch_name", "") or "").strip() or "Batch"
+            append_activity(
+                f"exam-{obj.pk}",
+                "Exam created",
+                f"{exam_title} · {batch_label} · {obj.status}",
+                obj.created_at,
+                "bi-journal-text",
+                "#7C3AED",
+                "#EDE9FE",
+            )
+
+        for obj in (
+            Result.objects.filter(center=center)
+            .select_related("student", "exam")
+            .order_by("-updated_at", "-created_at", "-pk")[:limit]
+        ):
+            exam_title = (getattr(obj.exam, "title", "") or "").strip() or "Exam"
+            stamp = obj.updated_at or obj.created_at
+            append_activity(
+                f"result-{obj.pk}",
+                "Result recorded",
+                f"{self._format_student_name(obj.student)} · {exam_title} · {obj.result_status}",
+                stamp,
+                "bi-bar-chart-fill",
+                "#0D9488",
+                "#CCFBF1",
+            )
+
+        for obj in (
+            Certificate.objects.filter(center=center)
+            .select_related("student")
+            .order_by("-updated_at", "-created_at", "-pk")[:limit]
+        ):
+            stamp = obj.updated_at or obj.created_at
+            append_activity(
+                f"certificate-{obj.pk}",
+                "Certificate request updated",
+                f"{self._format_student_name(obj.student)} · {obj.status}",
+                stamp,
+                "bi-award-fill",
+                "#CA8A04",
+                "#FEF9C3",
+            )
+
+        activities.sort(key=lambda item: item["timestamp"], reverse=True)
+        return Response({"activities": activities[:self.RESPONSE_LIMIT]})

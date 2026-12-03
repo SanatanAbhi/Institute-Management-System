@@ -5,108 +5,17 @@ export default function SuperAdminLayout({ active, children }) {
     const navigate = useNavigate();
 
     const menuItems = [
-        {
-            id: "dashboard",
-            label: "Overview",
-            icon: "bi-grid-1x2",
-            path: "/super-admin-dashboard",
-        },
-        {
-            id: "applications",
-            label: "Center Applications",
-            icon: "bi-file-earmark-check",
-            path: "/super-admin-applications",
-        },
-        {
-            id: "users",
-            label: "User Management",
-            icon: "bi-people",
-            path: "/super-admin-users",
-        },
-        {
-            id: "centers",
-            label: "Training Centers",
-            icon: "bi-building",
-            path: "/centers",
-        },
-        {
-            id: "students",
-            label: "Students",
-            icon: "bi-mortarboard",
-            path: "/center-students",
-        },
-        {
-            id: "courses",
-            label: "Courses",
-            icon: "bi-book",
-            path: "/super-admin-courses",
-        },
-        {
-            id: "batches",
-            label: "Batches",
-            icon: "bi-collection",
-            path: "/super-admin-batches",
-        },
-        {
-            id: "admissions",
-            label: "Admissions",
-            icon: "bi-person-plus",
-            path: "/center-admissions",
-        },
-        {
-            id: "fees",
-            label: "Fees",
-            icon: "bi-currency-rupee",
-            path: "/center-fees",
-        },
-        {
-            id: "wallet",
-            label: "Payment Configurations",
-            icon: "bi-wallet2",
-            path: "/super-admin-payment-configurations",
-        },
-        {
-            id: "wallet-recharges",
-            label: "Wallet Recharge Requests",
-            icon: "bi-cash-stack",
-            path: "/super-admin-wallet-recharges",
-        },
-        {
-            id: "financial-settings",
-            label: "Financial Settings",
-            icon: "bi-gear",
-            path: "/super-admin-financial-settings",
-        },
-        {
-            id: "attendance",
-            label: "Attendance",
-            icon: "bi-calendar-check",
-            path: "/center-attendance",
-        },
-        {
-            id: "exams",
-            label: "Exams",
-            icon: "bi-pencil-square",
-            path: "/center-exams",
-        },
-        {
-            id: "results",
-            label: "Results",
-            icon: "bi-bar-chart",
-            path: "/center-results",
-        },
-        {
-            id: "certificates",
-            label: "Certificates",
-            icon: "bi-award",
-            path: "/center-certificates",
-        },
-        {
-            id: "admin-certificates",
-            label: "Certificate Management",
-            icon: "bi-patch-check",
-            path: "/super-admin-certificates",
-        },
+        { id: "dashboard", label: "Overview", icon: "bi-grid-1x2", path: "/super-admin-dashboard" },
+        { id: "applications", label: "Center Applications", icon: "bi-file-earmark-check", path: "/super-admin-applications" },
+        { id: "users", label: "User Management", icon: "bi-people", path: "/super-admin-users" },
+        { id: "centers", label: "Training Centers", icon: "bi-building", path: "/centers" },
+        { id: "courses", label: "Courses", icon: "bi-book", path: "/super-admin-courses" },
+        { id: "course-subjects", label: "Course Subjects", icon: "bi-journal-text", path: "/super-admin-course-subjects" },
+        { id: "batches", label: "Batches", icon: "bi-collection", path: "/super-admin-batches" },
+        { id: "wallet", label: "Payment Configurations", icon: "bi-wallet2", path: "/super-admin-payment-configurations" },
+        { id: "wallet-recharges", label: "Wallet Recharge Requests", icon: "bi-cash-stack", path: "/super-admin-wallet-recharges" },
+        { id: "financial-settings", label: "Financial Settings", icon: "bi-gear", path: "/super-admin-financial-settings" },
+        { id: "admin-certificates", label: "Certificate Management", icon: "bi-patch-check", path: "/super-admin-certificates" },
     ];
 
     function handleLogout() {

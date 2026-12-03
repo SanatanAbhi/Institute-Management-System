@@ -9,6 +9,7 @@ from .views import (
     SuperAdminVerifyCertificatePercentageAPIView,
     SuperAdminRejectCertificateAPIView,
     SuperAdminCertificateTemplateListCreateAPIView,
+    SuperAdminCertificateTemplateDetailAPIView,
     SuperAdminActivateCertificateTemplateAPIView,
     SuperAdminIssueCertificateAPIView,
     PublicDocumentLookupAPIView,
@@ -64,6 +65,11 @@ urlpatterns = [
         "admin/templates/",
         SuperAdminCertificateTemplateListCreateAPIView.as_view(),
         name="admin-certificate-templates",
+    ),
+    path(
+        "admin/templates/<int:pk>/",
+        SuperAdminCertificateTemplateDetailAPIView.as_view(),
+        name="admin-certificate-template-detail",
     ),
     path(
         "admin/templates/<int:pk>/activate/",

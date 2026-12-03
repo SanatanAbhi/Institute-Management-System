@@ -1,221 +1,57 @@
-# Acharya Skill Mission (ASM)
+# ASM — Acharya Skill Mission
 
-A full-stack Acharya Skill Mission (ASM) center and student management platform built using **Django**, **Django REST Framework**, **React.js**, **MySQL**, and **Bootstrap**.
+ASM is a Django REST Framework + React application for managing training centers, courses, batches, admissions, student records, wallet operations, exams/results, and certificate/marksheet issuance.
 
-ASM is the Bihar-focused affiliation and center-management platform for managing center applications, courses, wallet transactions, student admissions, examinations, results, and issued documents through separate user roles.
-
----
-
-## Project Overview
-
-Acharya Skill Mission (ASM) is a full-stack web application designed to manage the daily activities of an educational institute. It provides separate login access for Super Admin, Centers, and Students and helps manage courses, batches, student records, and institute information through a centralized system.
-
----
-
-## Tech Stack
-
-### Backend
-
-* Python
-* Django
-* Django REST Framework (DRF)
-* MySQL
-
-### Frontend
-
-* React.js
-* Bootstrap
-* HTML5
-* CSS3
-* JavaScript (ES6+)
-
-### Tools
-
-* Git
-* GitHub
-* VS Code
-
----
-
-## Key Features
-
-* Role-Based Authentication (Super Admin, Center, Student)
-* Student Registration and Management
-* Center Registration and Management
-* Course Management
-* Batch Management
-* REST APIs using Django REST Framework
-* Responsive Frontend built with React.js and Bootstrap
-
----
-
-## Features Implemented
-
-### Authentication
-
-* Super Admin Login
-* Center Login
-* Student Login
-* Custom User Model with Role-Based Authentication
-
-### Student Module
-
-* Student Registration
-* Student Profile
-* Student Management APIs
-
-### Center Module
-
-* Center Registration
-* Center Management
-* Permissions and APIs
-
-### Course Module
-
-* Course Management
-
-### Batch Module
-
-* Batch Management
-* Batch APIs
-
-### Frontend Pages
-
-* Home Page
-* Super Admin Login
-* Student Login
-* Center Login
-* Student Dashboard
-* Center Dashboard
-* Super Admin Dashboard
-* Events Section
-* Downloads Section
-* Gallery Section
-* Success Stories
-* Government Partners Section
-
----
-
-## Project Structure
-
-```text
-Institute-Management-System/
-│
-├── backend/
-│   ├── accounts/
-│   ├── students/
-│   ├── centers/
-│   ├── courses/
-│   ├── batches/
-│   ├── config/
-│   └── manage.py
-│
-├── frontend/
-│   ├── src/
-│   ├── public/
-│   ├── package.json
-│   └── vite.config.js
-│
-├── docs/
-│   ├── database_design.md
-│   ├── modules.md
-│   └── project_plan.md
-│
-├── requirements.txt
-├── .gitignore
-└── README.md
-```
-
----
-
-## How to Run the Project
-
-### Backend Setup
+## Backend setup (Windows / Git Bash)
 
 ```bash
 cd backend
+py -3.14 -m venv venv
+source venv/Scripts/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+cp .env.example .env
+```
 
-python -m venv venv
+Edit `backend/.env` with a private `DJANGO_SECRET_KEY` and the local MySQL database credentials. Do not commit or share `.env`.
 
-venv\Scripts\activate
+Apply migrations without deleting existing records:
 
-pip install -r ../requirements.txt
-
+```bash
 python manage.py migrate
-
+python manage.py check
 python manage.py runserver
 ```
 
-Backend runs at:
+## Frontend setup
 
-```text
-http://127.0.0.1:8000/
-```
-
-### Frontend Setup
+Open a second terminal:
 
 ```bash
 cd frontend
-
 npm install
-
 npm run dev
 ```
 
-Frontend runs at:
+The default frontend API URL is `http://127.0.0.1:8000/api`. Override it by setting `VITE_API_BASE_URL` in a frontend `.env` file when needed.
 
-```text
-http://localhost:5173/
-```
+## Certificate and marksheet workflow
 
-> **Note:** Make sure MySQL is installed and configured before running Django migrations.
+1. Super Admin opens **Course Subjects** in the administration navigation, selects a course, and configures active subject modules with maximum marks and minimum passing marks.
+2. Center opens a confirmed student's certificate request during the 30-day period beginning on the course-duration completion date.
+3. Center enters obtained marks for each configured active subject. The percentage is calculated from total obtained marks / total maximum marks. An official exam result can optionally be linked when available.
+4. Super Admin reviews the immutable subject-wise marks snapshot. Every subject must meet its configured minimum. If an official result was linked, it must be PASS; any percentage correction to that official result requires an evidence-based note.
+5. Super Admin verifies and approves the request, uploads/activates separate Certificate and Marksheet background templates, previews both documents, and issues both PDFs.
+6. Center sees issued students under Passed Students and can view/download the separate PDFs.
 
----
+Course subject configuration is required before a Center can submit a subject-wise certificate request. Existing submitted marks are stored as a snapshot so later course subject edits do not rewrite earlier requests.
 
-## Database
+## Template layout configuration
 
-* MySQL
-* Django ORM
-* Custom User Model
+Super Admin can upload PDF, PNG, JPG or JPEG backgrounds for Certificate and Marksheet separately. The optional `layout_config` JSON field overrides default field positions. Coordinates are PDF points measured from the bottom-left corner. Leave the configuration as `{}` to use the defaults.
 
----
+## Data safety
 
-## Project Status
-
-This project is currently under active development. Additional modules such as Fees Management, Attendance, Exams, Results, Certificates, and Reports will be added in future updates.
-
----
-
-## Future Modules
-
-* Admissions Management
-* Fees Management
-* Attendance Management
-* Exams Management
-* Results Management
-* Certificate Generation
-* Reports and Analytics
-
----
-
-## Developer
-
-**Abhishek Kumar**
-
-Python Full Stack Developer (Fresher)
-
-**Skills:** Python • Django • Django REST Framework • React.js • MySQL • Bootstrap • HTML • CSS • JavaScript
-
----
-
-⭐ This project is part of my Python Full Stack Developer portfolio and is being developed to strengthen my backend, frontend, and REST API development skills.
-
-
-## ASM Launch Workflow
-
-See [ASM Workflow Implementation](docs/ASM-WORKFLOW-IMPLEMENTATION.md) for the Center Joining, wallet, admission, certificate verification, issuance, and download workflows.
-
-
-### Environment configuration
-
-Copy `backend/.env.example` to `backend/.env` and enter your MySQL credentials and a secure Django secret key before running migrations.
+- Never run `flush`, drop the database, or delete existing media as part of a normal update.
+- Apply new migrations with `python manage.py migrate`.
+- Keep `.env`, database files, media uploads, virtual environments, and `node_modules` out of source ZIPs and version control.

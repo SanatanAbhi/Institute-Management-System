@@ -108,7 +108,7 @@ class AttendanceSerializer(serializers.ModelSerializer):
                 "Only Center users can manage attendance."
             )
 
-        center = getattr(user, "center", None)
+        center = getattr(user, "center_profile", None)
 
         if center is None:
             raise serializers.ValidationError(

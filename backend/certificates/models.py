@@ -49,22 +49,6 @@ class CertificateTemplate(models.Model):
         related_name="uploaded_certificate_templates",
     )
 
-    DOCUMENT_TYPE_CHOICES = [
-        ("CERTIFICATE", "Certificate"),
-        ("MARKSHEET", "Marksheet"),
-    ]
-
-    document_type = models.CharField(
-        max_length=20,
-        choices=DOCUMENT_TYPE_CHOICES,
-        default="CERTIFICATE",
-    )
-
-    layout_config = models.JSONField(
-        default=dict,
-        blank=True,
-    )
-
     created_at = models.DateTimeField(auto_now_add=True)
 
     updated_at = models.DateTimeField(auto_now=True)
@@ -102,6 +86,7 @@ class Certificate(models.Model):
     # =========================
 
     GRADE_CHOICES = [
+        ("O", "O"),
         ("A+", "A+"),
         ("A", "A"),
         ("B+", "B+"),
@@ -418,18 +403,18 @@ class Certificate(models.Model):
             if percentage is not None:
                 self.percentage = percentage
 
-                if percentage >= 90:
+                if percentage >= 91:
+                    self.grade = "O"
+                elif percentage >= 81:
                     self.grade = "A+"
-                elif percentage >= 80:
+                elif percentage >= 71:
                     self.grade = "A"
-                elif percentage >= 70:
+                elif percentage >= 61:
                     self.grade = "B+"
-                elif percentage >= 60:
+                elif percentage >= 51:
                     self.grade = "B"
-                elif percentage >= 50:
+                elif percentage >= 41:
                     self.grade = "C"
-                elif percentage >= 40:
-                    self.grade = "D"
                 else:
                     self.grade = "F"
 
@@ -507,3 +492,19 @@ class TypingCertificate(models.Model):
 
     def __str__(self):
         return f"{self.certificate_number} - {self.student.registration_number}"
+
+
+class CertificateSubjectMark(models.Model):
+    """Immutable subject-wise marks snapshot submitted with a certificate request."""
+    certificate = models.ForeignKey(Certificate, on_delete=models.CASCADE, related_name="subject_marks")
+    course_subject = models.ForeignKey("courses.CourseSubject", on_delete=models.SET_NULL, null=True, blank=True, related_name="certificate_marks")
+    subject_name = models.CharField(max_length=150)
+    maximum_marks = models.DecimalField(max_digits=8, decimal_places=2)
+    minimum_marks = models.DecimalField(max_digits=8, decimal_places=2)
+    obtained_marks = models.DecimalField(max_digits=8, decimal_places=2)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"{self.subject_name}: {self.obtained_marks}/{self.maximum_marks}"

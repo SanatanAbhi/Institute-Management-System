@@ -27,7 +27,7 @@ class CenterFeeListCreateAPIView(ListCreateAPIView):
             return Fee.objects.none()
 
         try:
-            center = user.center
+            center = user.center_profile
         except AttributeError:
             return Fee.objects.none()
 
@@ -67,7 +67,7 @@ class CenterFeeListCreateAPIView(ListCreateAPIView):
             )
 
         try:
-            center = user.center
+            center = user.center_profile
         except AttributeError:
             return Response(
                 {"detail": "Your account is not linked to a center."},
@@ -120,7 +120,7 @@ class CenterFeeDetailAPIView(RetrieveUpdateDestroyAPIView):
             return Fee.objects.none()
 
         try:
-            center = user.center
+            center = user.center_profile
         except AttributeError:
             return Fee.objects.none()
 

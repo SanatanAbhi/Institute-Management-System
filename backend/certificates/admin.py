@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Certificate, CertificateTemplate, TypingCertificate
+from .models import CertificateSubjectMark, Certificate, CertificateTemplate, TypingCertificate
 
 
 @admin.register(TypingCertificate)
@@ -10,3 +10,5 @@ class TypingCertificateAdmin(admin.ModelAdmin):
 
 admin.site.register(Certificate)
 admin.site.register(CertificateTemplate)
+
+admin.site.register(CertificateSubjectMark)

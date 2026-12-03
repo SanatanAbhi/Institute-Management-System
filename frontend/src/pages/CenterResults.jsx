@@ -454,20 +454,7 @@ export default function CenterResults() {
     };
 
 
-    const getStudentById = (studentId) => {
-
-        return students.find(
-            (student) =>
-                String(student.id) ===
-                String(studentId)
-        );
-    };
-
-
-    const getEligibleStudents = (
-        examId,
-        existingResultId = null
-    ) => {
+    const getEligibleStudents = (examId) => {
 
         const exam =
             getExamById(examId);

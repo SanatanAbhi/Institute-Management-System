@@ -11,70 +11,55 @@ const [password, setPassword] = useState("");
 const [showPassword, setShowPassword] = useState(false);
 const [rememberMe, setRememberMe] = useState(false);
 const [error, setError] = useState("");
+const [loading, setLoading] = useState(false);
 
 const navigate = useNavigate();
 
-function handleLogin() {
-
+async function handleLogin(event) {
+    event.preventDefault();
     setError("");
 
-    if (username.trim() === "" || password.trim() === "") {
+    if (!username.trim() || !password) {
         setError("Please enter username and password");
         return;
     }
 
-    // Remove old login tokens
+    setLoading(true);
     localStorage.removeItem("accessToken");
     localStorage.removeItem("refreshToken");
 
-    // Login
-    api.post("/token/", {
-        username: username,
-        password: password,
-    })
-    .then((response) => {
+    try {
+        const loginResponse = await api.post("/token/", {
+            username: username.trim(),
+            password,
+        });
+        if (!loginResponse.data.access || !loginResponse.data.refresh) {
+            throw new Error("Authentication tokens were not returned.");
+        }
+        localStorage.setItem("accessToken", loginResponse.data.access);
+        localStorage.setItem("refreshToken", loginResponse.data.refresh);
 
-        const accessToken = response.data.access;
-        const refreshToken = response.data.refresh;
-
-        localStorage.setItem("accessToken", accessToken);
-        localStorage.setItem("refreshToken", refreshToken);
-
-        // Get logged-in user's profile and role
-        return api.get("/students/profile/");
-    })
-    .then((response) => {
-
-        const role = response.data.role;
-
-        if (role === "CENTER") {
-
-            navigate("/center-dashboard");
-
+        const profileResponse = await api.get("/students/profile/");
+        if (profileResponse.data.role === "CENTER") {
+            navigate("/center-dashboard", { replace: true });
         } else {
-
             localStorage.removeItem("accessToken");
             localStorage.removeItem("refreshToken");
-
             setError("This account is not a Center account.");
         }
-    })
-    .catch((error) => {
-
+    } catch (err) {
         localStorage.removeItem("accessToken");
         localStorage.removeItem("refreshToken");
-
-        if (error.response?.status === 401) {
-
+        if (err.response?.status === 401) {
             setError("Invalid username or password.");
-
+        } else if (err.response) {
+            setError("Unable to verify your account. Please try again.");
         } else {
-
-            setError(
-                "Login succeeded, but we could not load your profile. Check the browser console."
-            );
+            setError("Unable to connect to the server. Please try again.");
         }
-    });
+    } finally {
+        setLoading(false);
+    }
 }
 
 return (
@@ -283,7 +268,7 @@ return (
                             }
 
 
-                            <form>
+                            <form onSubmit={handleLogin}>
 
                                 {/* Username */}
 
@@ -398,15 +383,13 @@ return (
 
                                     </div>
 
-                                    <a
-                                        href="#"
+                                    <Link
+                                        to="/reset-password"
                                         className="text-decoration-none"
-                                        style={{
-                                            color: "#16A34A"
-                                        }}
+                                        style={{ color: "#16A34A" }}
                                     >
                                         Forgot Password?
-                                    </a>
+                                    </Link>
 
                                 </div>
 
@@ -414,17 +397,23 @@ return (
                                 {/* Login Button */}
 
                                 <button
-                                    type="button"
+                                    type="submit"
                                     className="btn w-100 fw-semibold py-2"
                                     style={{
                                         backgroundColor: "#16A34A",
                                         borderColor: "#16A34A",
                                         color: "#FFFFFF"
                                     }}
-                                    onClick={handleLogin}
+                                    disabled={loading}
                                 >
-                                    <i className="bi bi-box-arrow-in-right me-2"></i>
-                                    Login
+                                    {loading ? (
+                                        <>
+                                            <span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                                            Verifying...
+                                        </>
+                                    ) : (
+                                        <><i className="bi bi-box-arrow-in-right me-2"></i>Login</>
+                                    )}
                                 </button>
 
                             </form>

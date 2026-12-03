@@ -1,3 +1,4 @@
+import PasswordInput from "../components/PasswordInput";
 
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -555,14 +556,11 @@ async function handleUpdateCenter(event) {
                                     <label className="form-label">
                                         Initial Password *
                                     </label>
-                                    <input
-                                        type="password"
-                                        className="form-control"
+                                    <PasswordInput
                                         name="password"
                                         value={form.password}
                                         onChange={handleChange}
                                         required
-                                        autoComplete="new-password"
                                     />
                                     <small className="text-secondary">
                                         The password must satisfy your Django

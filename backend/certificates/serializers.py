@@ -1,7 +1,9 @@
+from decimal import Decimal, InvalidOperation
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Certificate, CertificateTemplate, TypingCertificate
+from .models import Certificate, CertificateTemplate, TypingCertificate, CertificateSubjectMark
+from courses.models import CourseSubject
 
 class CertificateSerializer(serializers.ModelSerializer):
 
@@ -17,6 +19,8 @@ class CertificateSerializer(serializers.ModelSerializer):
     issued_by_name = serializers.SerializerMethodField()
     official_percentage = serializers.SerializerMethodField()
     verified_by_name = serializers.SerializerMethodField()
+    subject_marks = serializers.ListField(child=serializers.DictField(), write_only=True, required=False)
+    subject_marks_details = serializers.SerializerMethodField()
 
     class Meta:
         model = Certificate
@@ -44,6 +48,8 @@ class CertificateSerializer(serializers.ModelSerializer):
             "result_grade",
             "result_percentage",
             "official_percentage",
+            "subject_marks",
+            "subject_marks_details",
 
             # Percentage verification
             "submitted_percentage",
@@ -171,13 +177,23 @@ class CertificateSerializer(serializers.ModelSerializer):
         return obj.result.get_result_status_display() if obj.result_id else None
 
     def get_result_grade(self, obj):
-        return obj.grade
+        return obj.result.grade if obj.result_id else None
 
     def get_result_percentage(self, obj):
-        return obj.percentage
+        # This field represents the linked official examination result only.
+        # Do not echo the Center-submitted percentage as an "official" result.
+        return obj.result.percentage if obj.result_id else None
 
     def get_official_percentage(self, obj):
-        return obj.verified_percentage
+        return obj.result.percentage if obj.result_id else None
+
+    def get_subject_marks_details(self, obj):
+        return [{
+            "id": row.id, "course_subject": row.course_subject_id, "subject_name": row.subject_name,
+            "maximum_marks": str(row.maximum_marks),
+            "minimum_marks": str(row.minimum_marks),
+            "obtained_marks": str(row.obtained_marks),
+        } for row in obj.subject_marks.all()]
 
     def get_verified_by_name(self, obj):
         if not obj.verified_by:
@@ -275,24 +291,50 @@ class CertificateSerializer(serializers.ModelSerializer):
                 )
             })
 
-        submitted_percentage = attrs.get(
-            "submitted_percentage",
-            getattr(self.instance, "submitted_percentage", None),
+        linked_result = attrs.get(
+            "result",
+            getattr(self.instance, "result", None),
         )
+        if linked_result is not None:
+            result_course_id = getattr(
+                getattr(linked_result.exam, "batch", None),
+                "course_id",
+                None,
+            )
+            if (
+                linked_result.student_id != student.id
+                or linked_result.center_id != center.id
+                or result_course_id != course.id
+            ):
+                raise serializers.ValidationError({
+                    "result": "The selected official result must belong to this student, center and course."
+                })
 
-        if submitted_percentage is None:
-            raise serializers.ValidationError({
-                "submitted_percentage": (
-                    "Please enter the student's percentage."
-                )
-            })
-
-        if submitted_percentage < 0 or submitted_percentage > 100:
-            raise serializers.ValidationError({
-                "submitted_percentage": (
-                    "Percentage must be between 0 and 100."
-                )
-            })
+        incoming_marks = attrs.get("subject_marks")
+        configured_subjects = list(CourseSubject.objects.filter(course=course, is_active=True))
+        if configured_subjects:
+            if incoming_marks is None and not self.instance:
+                raise serializers.ValidationError({"subject_marks": "Enter marks for every configured course subject."})
+            if incoming_marks is not None:
+                submitted_by_id = {str(item.get("course_subject")): item for item in incoming_marks}
+                if len(submitted_by_id) != len(configured_subjects) or set(submitted_by_id) != {str(item.id) for item in configured_subjects}:
+                    raise serializers.ValidationError({"subject_marks": "Marks must be supplied for every active subject exactly once."})
+                total_maximum = Decimal("0")
+                total_obtained = Decimal("0")
+                for subject in configured_subjects:
+                    row = submitted_by_id[str(subject.id)]
+                    try:
+                        obtained = Decimal(str(row.get("obtained_marks")))
+                    except (TypeError, ValueError, InvalidOperation):
+                        raise serializers.ValidationError({"subject_marks": f"Enter valid marks for {subject.name}."})
+                    if not obtained.is_finite() or obtained < 0 or obtained > subject.maximum_marks:
+                        raise serializers.ValidationError({"subject_marks": f"Obtained marks for {subject.name} must be between 0 and {subject.maximum_marks}."})
+                    total_maximum += subject.maximum_marks
+                    total_obtained += obtained
+                submitted_percentage = (total_obtained / total_maximum * Decimal("100")).quantize(Decimal("0.01")) if total_maximum else Decimal("0.00")
+                attrs["submitted_percentage"] = submitted_percentage
+        else:
+            raise serializers.ValidationError({"subject_marks": "Super Admin must configure subjects and marks for this course before certificate requests can be submitted."})
 
         declaration_accepted = attrs.get(
             "declaration_accepted",
@@ -397,7 +439,24 @@ class CertificateSerializer(serializers.ModelSerializer):
         validated_data["status"] = Certificate.PENDING
         validated_data["verification_status"] = Certificate.VERIFICATION_PENDING
 
-        return Certificate.objects.create(**validated_data)
+        marks_data = validated_data.pop("subject_marks", None)
+        certificate = Certificate.objects.create(**validated_data)
+        if marks_data is not None:
+            self._save_subject_marks(certificate, marks_data)
+        return certificate
+
+    def _save_subject_marks(self, certificate, marks_data):
+        configured = {str(item.id): item for item in CourseSubject.objects.filter(course=certificate.course, is_active=True)}
+        CertificateSubjectMark.objects.filter(certificate=certificate).delete()
+        rows = []
+        for item in marks_data:
+            subject = configured[str(item["course_subject"])]
+            rows.append(CertificateSubjectMark(
+                certificate=certificate, course_subject=subject,
+                subject_name=subject.name, maximum_marks=subject.maximum_marks,
+                minimum_marks=subject.minimum_marks, obtained_marks=item["obtained_marks"],
+            ))
+        CertificateSubjectMark.objects.bulk_create(rows)
 
     def update(self, instance, validated_data):
 
@@ -409,6 +468,7 @@ class CertificateSerializer(serializers.ModelSerializer):
                 "This certificate request can no longer be edited."
             )
 
+        marks_data = validated_data.pop("subject_marks", None)
         for field, value in validated_data.items():
             setattr(instance, field, value)
 
@@ -423,12 +483,49 @@ class CertificateSerializer(serializers.ModelSerializer):
         instance.issued_by = None
 
         instance.save()
+        if marks_data is not None:
+            self._save_subject_marks(instance, marks_data)
 
         return instance
 
 
 
 class CertificateTemplateSerializer(serializers.ModelSerializer):
+    page_width = serializers.SerializerMethodField()
+    page_height = serializers.SerializerMethodField()
+
+    def get_page_dimensions(self, obj):
+        if not obj.background_file:
+            return (595.32, 841.92)
+        name = obj.background_file.name.lower()
+        try:
+            if name.endswith(".pdf"):
+                from pypdf import PdfReader
+                reader = PdfReader(obj.background_file.path)
+                page = reader.pages[0]
+                return (float(page.mediabox.width), float(page.mediabox.height))
+            from PIL import Image
+            with Image.open(obj.background_file.path) as image:
+                # Raster backgrounds are rendered at 72 dpi for consistent PDF points.
+                return (float(image.width), float(image.height))
+        except Exception:
+            return (595.32, 841.92)
+
+    def get_page_width(self, obj):
+        return self.get_page_dimensions(obj)[0]
+
+    def get_page_height(self, obj):
+        return self.get_page_dimensions(obj)[1]
+
+    def validate_background_file(self, value):
+        allowed_extensions = {".pdf", ".png", ".jpg", ".jpeg"}
+        import os
+        extension = os.path.splitext(value.name)[1].lower()
+        if extension not in allowed_extensions:
+            raise serializers.ValidationError(
+                "Template must be a PDF, PNG, JPG or JPEG file."
+            )
+        return value
 
     class Meta:
         model = CertificateTemplate
@@ -439,6 +536,8 @@ class CertificateTemplateSerializer(serializers.ModelSerializer):
             "document_type",
             "background_file",
             "layout_config",
+            "page_width",
+            "page_height",
             "is_active",
             "uploaded_by",
             "created_at",

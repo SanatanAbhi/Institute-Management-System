@@ -118,7 +118,7 @@ class CenterResultDetailAPIView(
 
         center = getattr(
             user,
-            "center",
+            "center_profile",
             None,
         )
 

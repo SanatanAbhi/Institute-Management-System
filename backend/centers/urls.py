@@ -17,6 +17,8 @@ from .views import (
     AdminPaymentConfigurationDetailAPIView,
     AdminActivatePaymentConfigurationAPIView,
     AdminFinancialConfigurationAPIView,
+    CenterRecentActivityAPIView,
+    CenterDashboardSummaryAPIView,
 )
 
 router = DefaultRouter()
@@ -28,6 +30,8 @@ router.register(
 )
 
 urlpatterns = [
+    path("dashboard/summary/", CenterDashboardSummaryAPIView.as_view(), name="center-dashboard-summary"),
+    path("dashboard/recent-activity/", CenterRecentActivityAPIView.as_view(), name="center-recent-activity"),
     # Center routes
     path(
         "",

@@ -136,10 +136,9 @@ class CenterCertificateListCreateAPIView(
         )
 
         # Exam result is not required for certificate requests.
-        serializer.save(
-            completion_date=completion_date,
-            result=None,
-        )
+        # Keep an optional, validated official result if the Center supplied one.
+        # Subject-wise marks remain sufficient when no exam result is linked.
+        serializer.save(completion_date=completion_date)
 
 
 class CenterCertificateRequestsExportAPIView(APIView):
@@ -285,10 +284,9 @@ class CenterCertificateDetailAPIView(
         )
 
         # Exam result is not required for certificate requests.
-        serializer.save(
-            completion_date=completion_date,
-            result=None,
-        )
+        # Keep an optional, validated official result if the Center supplied one.
+        # Subject-wise marks remain sufficient when no exam result is linked.
+        serializer.save(completion_date=completion_date)
 
 
 
@@ -341,6 +339,7 @@ class SuperAdminVerifyCertificatePercentageAPIView(APIView):
         action = str(request.data.get("action", "VERIFY")).upper()
         notes = str(request.data.get("notes", "")).strip()
         submitted = certificate.submitted_percentage
+        subject_rows = list(certificate.subject_marks.all())
 
         if submitted is None:
             return Response(
@@ -360,14 +359,62 @@ class SuperAdminVerifyCertificatePercentageAPIView(APIView):
             certificate.verification_notes = notes
             certificate.status = Certificate.REJECTED
 
-        elif action == "VERIFY":
+        elif action in {"VERIFY", "CORRECT"}:
+            if not subject_rows:
+                return Response(
+                    {"detail": "Subject-wise marks are missing. The Center must submit marks against the configured course modules."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            failed_subjects = [
+                row.subject_name
+                for row in subject_rows
+                if row.obtained_marks < row.minimum_marks
+            ]
+            if failed_subjects:
+                return Response(
+                    {"detail": "Student has not passed the minimum marks in: " + ", ".join(failed_subjects)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # When an official result is linked, it is authoritative and must be PASS.
+            # When no exam result exists, verification is based on the immutable
+            # subject-wise marks snapshot submitted with this request.
+            if certificate.result_id:
+                if certificate.result.result_status != "PASS":
+                    return Response(
+                        {"detail": "The linked official examination result is not PASS. This request cannot be approved for issuance."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                official_percentage = certificate.result.percentage
+                if action == "CORRECT":
+                    if not notes:
+                        return Response(
+                            {"notes": "A reason is required when correcting the submitted percentage."},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    certificate.verified_percentage = official_percentage
+                else:
+                    if submitted != official_percentage:
+                        return Response(
+                            {"detail": "The submitted percentage differs from the official result. Use CORRECT with an evidence-based note."},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    certificate.verified_percentage = submitted
+            else:
+                if action == "CORRECT":
+                    return Response(
+                        {"detail": "No official examination result is linked. Verify the submitted subject-wise marks instead."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                certificate.verified_percentage = submitted
+
             certificate.verification_status = Certificate.VERIFICATION_VERIFIED
-            certificate.verified_percentage = submitted
             certificate.verification_notes = notes
 
         else:
             return Response(
-                {"action": "Use VERIFY or REJECT."},
+                {"action": "Use VERIFY, CORRECT or REJECT."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -643,6 +690,12 @@ class SuperAdminPreviewCertificateAPIView(APIView):
             return Response({"detail": "Document must be certificate or marksheet."}, status=status.HTTP_400_BAD_REQUEST)
         if not template:
             return Response({"detail": f"No active {document_type} template is configured."}, status=status.HTTP_400_BAD_REQUEST)
+        # Preview should show the same issue date that the Issue action will
+        # persist when the request is issued today. Do not save this provisional
+        # date to the database during preview.
+        if certificate.issue_date is None:
+            certificate.issue_date = timezone.localdate()
+
         pdf_bytes = generator(certificate, template)
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
         response["Content-Disposition"] = f'inline; filename="{filename}"'
@@ -735,3 +788,27 @@ class SuperAdminIssueCertificateAPIView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+class SuperAdminCertificateTemplateDetailAPIView(generics.RetrieveUpdateAPIView):
+    """Allow Super Admin to update a template's saved visual layout."""
+    serializer_class = CertificateTemplateSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    queryset = CertificateTemplate.objects.all()
+    http_method_names = ["get", "patch", "put", "head", "options"]
+
+    def get_object(self):
+        if getattr(self.request.user, "role", None) != "SUPER_ADMIN":
+            raise PermissionDenied("Only Super Admin can edit certificate templates.")
+        return get_object_or_404(CertificateTemplate, pk=self.kwargs["pk"])
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop("partial", True)
+        instance = self.get_object()
+        data = request.data.copy()
+        # Layout edits must never replace the uploaded background or activation state.
+        data.pop("background_file", None)
+        data.pop("is_active", None)
+        serializer = self.get_serializer(instance, data=data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
