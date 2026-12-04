@@ -73,9 +73,20 @@ function redirectToLoginIfProtected() {
     }
 }
 
-// Attach an access token when one exists.
+// Attach JWT only to requests sent to the configured backend API.
 api.interceptors.request.use(
     (config) => {
+        const apiBase = new URL(
+            config.baseURL || api.defaults.baseURL,
+            window.location.origin
+        );
+        const requestUrl = new URL(config.url || "", apiBase);
+
+        // Never send the backend JWT to external storage URLs (e.g. Backblaze).
+        if (requestUrl.origin !== apiBase.origin) {
+            return config;
+        }
+
         const accessToken = localStorage.getItem("accessToken");
 
         if (accessToken) {
